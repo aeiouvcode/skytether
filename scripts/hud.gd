@@ -22,6 +22,8 @@ var hint: Label
 var title: Label
 var title_t := 4.0
 var prompt: Label
+var prompt_card: PanelContainer
+var mute_btn: Button
 var waiting := false
 var amber := Color(1.0, 0.64, 0.18)
 
@@ -148,13 +150,38 @@ func build(world: World3D) -> void:
 	title.offset_top = -60
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	root.add_child(title)
-	prompt = _label("CLICK TO PLAY", 20, amber, 6)
-	prompt.set_anchors_preset(Control.PRESET_CENTER)
-	prompt.offset_left = -300
-	prompt.offset_right = 300
-	prompt.offset_top = 36
+	prompt_card = PanelContainer.new()
+	var pcs := _style(Color(0.02, 0.03, 0.05, 0.85), 0, 10)
+	pcs.border_width_left = 3
+	pcs.border_width_right = 3
+	pcs.border_width_top = 3
+	pcs.border_width_bottom = 3
+	pcs.border_color = amber
+	pcs.content_margin_left = 34
+	pcs.content_margin_right = 34
+	pcs.content_margin_top = 14
+	pcs.content_margin_bottom = 14
+	prompt_card.add_theme_stylebox_override("panel", pcs)
+	prompt_card.set_anchors_preset(Control.PRESET_CENTER)
+	prompt_card.offset_left = -170
+	prompt_card.offset_right = 170
+	prompt_card.offset_top = 22
+	prompt_card.offset_bottom = 96
+	prompt = _label("CLICK TO PLAY", 34, amber, 8)
 	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	root.add_child(prompt)
+	prompt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	prompt_card.add_child(prompt)
+	root.add_child(prompt_card)
+	mute_btn = Button.new()
+	mute_btn.text = "SND"
+	mute_btn.add_theme_font_size_override("font_size", 13)
+	mute_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	mute_btn.offset_left = -78
+	mute_btn.offset_right = -16
+	mute_btn.offset_top = 66
+	mute_btn.offset_bottom = 96
+	mute_btn.visible = false
+	root.add_child(mute_btn)
 
 func layout(size: Vector2) -> void:
 	var w: float = clamp(size.x * 0.24, 150.0, 260.0)
@@ -172,6 +199,7 @@ func layout(size: Vector2) -> void:
 
 func set_touch_mode(on: bool, size: Vector2) -> void:
 	hint.visible = not on
+	mute_btn.visible = on
 	if on:
 		# map moves to the top-right on touch screens so the thumbs stay free
 		var w: float = clamp(size.x * 0.3, 130.0, 200.0)
@@ -190,7 +218,7 @@ func set_touch_mode(on: bool, size: Vector2) -> void:
 func set_start_prompt(on: bool, touch: bool) -> void:
 	waiting = on
 	prompt.text = "TAP TO PLAY" if touch else "CLICK TO PLAY"
-	prompt.visible = on
+	prompt_card.visible = on
 	if not on:
 		title_t = min(title_t, 1.5)
 
@@ -217,7 +245,7 @@ func update(dt: float, player_pos: Vector3, yaw: float) -> void:
 	banner.modulate.a = clamp(banner_t, 0.0, 1.0)
 	if waiting:
 		title_t = 4.0
-		prompt.modulate.a = 0.55 + 0.45 * sin(Time.get_ticks_msec() * 0.004)
+		prompt_card.modulate.a = 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.004)
 	title_t -= dt
 	title.modulate.a = clamp(title_t, 0.0, 1.0)
 	title.visible = title_t > 0.0

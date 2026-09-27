@@ -10,6 +10,7 @@ var van_mm: MultiMeshInstance3D
 var ped_mm: MultiMeshInstance3D
 var rng := RandomNumberGenerator.new()
 var t := 0.0
+var hero_pos := Vector3(1e9, 0, 1e9)   # set by main each frame
 
 func build(c: City, n_cars := 150, n_peds := 220) -> void:
 	city = c
@@ -45,6 +46,7 @@ func build(c: City, n_cars := 150, n_peds := 220) -> void:
 		var kind := 1 if rng.randf() < 0.18 else 0
 		var e := {"lane": lane, "dir": dir, "off": 3.5 * dir, "s": rng.randf_range(-city.H, city.H),
 			"v": rng.randf_range(9.0, 14.0), "kind": kind, "idx": 0, "stopped": false,
+			"flee": false, "flee_v": 18.0,
 			"col": palette[rng.randi() % palette.size()] if kind == 0 else Color(0.92, 0.92, 0.9)}
 		cars.append(e)
 		if kind == 1:
@@ -77,7 +79,8 @@ func build(c: City, n_cars := 150, n_peds := 220) -> void:
 		var lane: Array = lanes[rng.randi() % lanes.size()]
 		var side := 1.0 if rng.randf() < 0.5 else -1.0
 		var p := {"lane": lane, "off": side * rng.randf_range(8.2, 9.4), "s": rng.randf_range(-city.H, city.H),
-			"v": rng.randf_range(1.0, 1.7) * (1.0 if rng.randf() < 0.5 else -1.0), "ph": rng.randf() * TAU}
+			"v": rng.randf_range(1.0, 1.7) * (1.0 if rng.randf() < 0.5 else -1.0), "ph": rng.randf() * TAU,
+			"dive": 0.0, "ddir": 1.0}
 		peds.append(p)
 		ped_mm.multimesh.set_instance_color(n, cloth_cols[rng.randi() % cloth_cols.size()].lightened(rng.randf_range(-0.1, 0.15)))
 	add_child(ped_mm)
@@ -87,6 +90,10 @@ func lane_pos(lane: Array, s: float, off: float) -> Vector3:
 	if lane[0] == 0:
 		return Vector3(s, 0.0, lane[1] + off)
 	return Vector3(lane[1] - off, 0.0, s)
+
+func set_flee(i: int, on: bool, spd := 18.0) -> void:
+	cars[i].flee = on
+	cars[i].flee_v = spd
 
 func car_pos(i: int) -> Vector3:
 	var e: Dictionary = cars[i]
@@ -104,8 +111,8 @@ func _process(dt: float) -> void:
 			var rel: float = fposmod(e.s + city.H, City.P) if e.dir > 0 else fposmod(-(e.s + city.H), City.P)
 			var ahead: float = City.P - rel
 			hold = ahead > 9.5 and ahead < 13.0
-		if not e.stopped and not hold:
-			e.s += e.v * e.dir * dt
+		if not e.stopped and (e.flee or not hold):
+			e.s += (e.flee_v if e.flee else e.v) * e.dir * dt
 			if e.s > city.H:
 				e.s -= span
 			elif e.s < -city.H:
@@ -126,6 +133,19 @@ func _process(dt: float) -> void:
 		elif p.s < -city.H:
 			p.s += span
 		var pos := lane_pos(p.lane, p.s, p.off)
+		var dh := Vector2(pos.x - hero_pos.x, pos.z - hero_pos.z)
+		if dh.length() < 2.6 and p.dive <= 0.0:
+			p.dive = 1.0
+			p.ddir = -sign(dh.y if p.lane[0] == 0 else dh.x)
+			if p.ddir == 0.0:
+				p.ddir = 1.0
+		p.dive = max(p.dive - dt * 1.4, 0.0)
+		if p.dive > 0.0:
+			var hop: float = p.dive * 2.1 * p.ddir
+			if p.lane[0] == 0:
+				pos.z += hop
+			else:
+				pos.x -= hop
 		if city.park_rect.grow(2).has_point(Vector2(pos.x, pos.z)):
 			pos.y = 0.3
 		else:
