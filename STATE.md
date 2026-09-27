@@ -6,7 +6,8 @@
 - **Live:** nothing. No Pages deploy of this build without explicit owner go.
 - **Gated:** GitHub push; any public deploy. Backup mirror: git bundle handed to Main at each checkpoint.
 - **Verified:** in-engine reels (xvfb/opengl3, 480 frames): encounter start, runner tags, FULL CLEAR (CRIMES 1 / XP 150), timeout expiry, respawn, district toasts, minimap markers. Web export builds (38MB wasm / 84KB pck), strict CSP injected; only engine splash captured at 390x844 so far (swiftshader boot exceeds capture window).
-- **Next:** control-skytether.mjs (RULE 5), optimization pass (10:17 bar) with before/after numbers, web gameplay frame, facade detail, persistence.
+- **Done 22:09:** control-skytether.mjs (RULE 5) - doctor/snapshot/screenshot/wait-settle/interact, JSON, digest-asserted reels.
+- **Next:** optimization pass (10:17 bar) with before/after numbers via a new CLI bench subcommand, web gameplay frame, facade detail, persistence.
 
 ## Standing rules (owner, via Main)
 - **Go-live gate:** nothing public (Pages / public File / store / release) without the owner's explicit yes relayed through Main. Midnight/staging windows = commits, staging, PRIVATE artifacts only.

@@ -1,4 +1,12 @@
-# FEATURE MAP (feature -> code -> verification status; CLI drivers in control-skytether.mjs when it lands)
+# FEATURE MAP (feature -> code -> verification status)
+
+## Control CLI (RULE 5): `node control-skytether.mjs <cmd>` (JSON out)
+- `doctor` - env health (engine/templates/project/xvfb/git); exits 0 when healthy. VERIFIED 22:09: all 7 checks ok.
+- `snapshot` - HEAD, branch, dirty files, remote head, export artifacts + sizes.
+- `screenshot` - full QA reel; asserts 4 frames, each >30KB, distinct sha256. VERIFIED 22:09: 4 frames 263-383KB, 4 distinct digests.
+- `wait-settle --url|--file` - poll a server/file until settled (for export serving).
+- `interact [--frames N]` - headless boot; asserts 0 script errors. VERIFIED 22:09: 60 frames clean.
+- User POV driving: play locally via engine (`--path . `), QA frames via `screenshot`, build via build.sh (CLI bench subcommand planned with the optimization pass).
 
 - Procedural grid city, 9x9 blocks, 4 districts, park w/ autumn trees/pond/benches -> scripts/city.gd -> VERIFIED (C1-C3 reels).
 - Pendulum web-swing (raycast facade anchor, distance-constraint rope, momentum release) -> scripts/hero.gd (_try_attach/_swing/release) -> VERIFIED (reels; constraint, not PinJoint3D).

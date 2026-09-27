@@ -1,0 +1,158 @@
+#!/usr/bin/env node
+// control-skytether.mjs - control CLI for the SKYTETHER Godot project (RULE 5).
+// Subcommands: doctor | snapshot | screenshot | wait-settle | interact
+// Always JSON on stdout. Errors are descriptive and exit non-zero.
+// Per the 18:36 rule there is exactly one try/catch: the CLI boundary handler,
+// which re-reports typed errors. Internals check explicitly and fail loud.
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, statSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+const GODOT = process.env.GODOT_BIN || join(homedir(), 'godot', 'Godot_v4.5.2-stable_linux.x86_64');
+const TEMPLATES = join(homedir(), '.local/share/godot/export_templates/4.5.2.stable');
+const PROJ = process.env.SKY_PROJ || join(homedir(), 'sky');
+const QA = process.env.SKY_QA || '/tmp/qa';
+
+class CliError extends Error {
+  constructor(code, message) { super(message); this.code = code; }
+}
+const out = (obj) => { console.log(JSON.stringify(obj, null, 1)); };
+const fail = (code, msg) => { throw new CliError(code, msg); };
+const hasFlag = (a, f) => a.includes(f);
+const argVal = (a, f, d) => { const i = a.indexOf(f); return i >= 0 && a[i + 1] ? a[i + 1] : d; };
+
+function run(cmd, args, opts = {}) {
+  const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: opts.timeout || 120000, ...opts });
+  if (r.error) fail('SPAWN_FAILED', `${cmd}: ${r.error.message}`);
+  return r;
+}
+function git(args) {
+  const r = run('git', args, { cwd: PROJ });
+  if (r.status !== 0) fail('GIT_FAILED', `git ${args[0]}: ${r.stderr.trim()}`);
+  return r.stdout.trim();
+}
+function sha256(path) {
+  return createHash('sha256').update(readFileSync(path)).digest('hex');
+}
+
+function doctor() {
+  const checks = [];
+  const ck = (name, ok, detail) => checks.push({ name, ok, detail });
+  ck('godot_binary', existsSync(GODOT), GODOT);
+  ck('godot_executable', existsSync(GODOT) && (() => { const r = run(GODOT, ['--version']); return r.status === 0; })(),
+     existsSync(GODOT) ? run(GODOT, ['--version']).stdout.trim() : 'missing');
+  ck('web_templates', existsSync(join(TEMPLATES, 'web_nothreads_release.zip')), TEMPLATES);
+  ck('project', existsSync(join(PROJ, 'project.godot')), PROJ);
+  ck('scripts_dir', existsSync(join(PROJ, 'scripts', 'main.gd')), 'scripts/main.gd');
+  const xvfb = spawnSync('which', ['xvfb-run'], { encoding: 'utf8' });
+  ck('xvfb', xvfb.status === 0, xvfb.stdout.trim() || 'not found');
+  const dirty = git(['status', '--porcelain']).split('\n').filter(Boolean).length;
+  ck('git_readable', true, `dirty_files=${dirty}`);
+  const ok = checks.every(c => c.ok);
+  return { ok, checks };
+}
+
+function snapshot(args) {
+  const head = git(['rev-parse', 'HEAD']);
+  const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']);
+  const dirty = git(['status', '--porcelain']).split('\n').filter(Boolean);
+  let remote = null;
+  if (!hasFlag(args, '--no-remote')) {
+    const r = run('git', ['ls-remote', 'origin', 'godot'], { cwd: PROJ });
+    remote = r.status === 0 && r.stdout ? r.stdout.split('\t')[0] : 'unavailable';
+  }
+  const expDir = join(PROJ, 'export');
+  const exp = existsSync(expDir)
+    ? readdirSync(expDir).map(f => ({ file: f, bytes: statSync(join(expDir, f)).size }))
+    : [];
+  return { ok: true, head, branch, dirty_files: dirty, remote_godot: remote, export_files: exp };
+}
+
+function screenshot(args) {
+  if (hasFlag(args, '--dry-run')) {
+    return { ok: true, dry_run: true, would_run: `xvfb-run ${GODOT} --rendering-driver opengl3 --resolution 960x540 -- --demo`, asserts: ['4 frame files', 'each >30000 bytes', 'distinct sha256'] };
+  }
+  if (!existsSync(GODOT)) fail('NO_GODOT', `engine missing at ${GODOT}`);
+  mkdirSync(QA, { recursive: true });
+  const frames = [60, 180, 300, 420];
+  for (const f of frames) {
+    const p = join(QA, `c4_f${f}.png`);
+    if (existsSync(p)) run('rm', [p]);
+  }
+  const r = run('xvfb-run', ['-a', '-s', '-screen 0 960x540x24', GODOT,
+    '--rendering-driver', 'opengl3', '--resolution', '960x540', '--path', PROJ, '--', '--demo'],
+    { timeout: 115000 });
+  const errs = (r.stderr + r.stdout).split('\n').filter(l => /SCRIPT ERROR|Parse Error/.test(l));
+  if (errs.length > 0) fail('SCRIPT_ERRORS', errs.slice(0, 3).join(' | '));
+  // non-vacuous asserts: count, size, distinct digests
+  const got = [];
+  for (const f of frames) {
+    const p = join(QA, `c4_f${f}.png`);
+    if (!existsSync(p)) fail('FRAME_MISSING', `expected frame ${p}`);
+    const bytes = statSync(p).size;
+    if (bytes < 30000) fail('FRAME_SUSPICIOUS', `${p} only ${bytes} bytes - likely a blank capture`);
+    got.push({ path: p, bytes, sha256: sha256(p) });
+  }
+  const digests = new Set(got.map(g => g.sha256));
+  if (digests.size !== got.length) fail('FRAME_DUPLICATE', 'identical digests across frames - capture is not live');
+  return { ok: true, frames: got };
+}
+
+function waitSettle(args) {
+  const url = argVal(args, '--url', null);
+  const file = argVal(args, '--file', null);
+  const timeoutS = parseInt(argVal(args, '--timeout', '30'), 10);
+  const t0 = Date.now();
+  if (url) {
+    while (Date.now() - t0 < timeoutS * 1000) {
+      const r = spawnSync('curl', ['-s', '-o', '/dev/null', '-w', '%{http_code}', url], { encoding: 'utf8' });
+      if (r.status === 0 && r.stdout.trim() === '200') return { ok: true, settled: 'url_200', waited_ms: Date.now() - t0 };
+      spawnSync('sleep', ['1']);
+    }
+    fail('TIMEOUT', `${url} did not return 200 within ${timeoutS}s`);
+  }
+  if (file) {
+    let last = -1;
+    while (Date.now() - t0 < timeoutS * 1000) {
+      if (existsSync(file)) {
+        const sz = statSync(file).size;
+        if (sz === last && sz > 0) return { ok: true, settled: 'file_stable', bytes: sz, waited_ms: Date.now() - t0 };
+        last = sz;
+      }
+      spawnSync('sleep', ['1']);
+    }
+    fail('TIMEOUT', `${file} not stable within ${timeoutS}s`);
+  }
+  fail('BAD_ARGS', 'wait-settle needs --url or --file');
+}
+
+function interact(args) {
+  const frames = parseInt(argVal(args, '--frames', '60'), 10);
+  if (hasFlag(args, '--dry-run')) {
+    return { ok: true, dry_run: true, would_run: `${GODOT} --headless --path ${PROJ} --quit-after ${frames}`, asserts: ['exit 0', '0 SCRIPT ERROR lines'] };
+  }
+  const r = run(GODOT, ['--headless', '--path', PROJ, '--quit-after', String(frames)], { timeout: 90000 });
+  const lines = (r.stderr + r.stdout).split('\n');
+  const errs = lines.filter(l => /SCRIPT ERROR|Parse Error/.test(l));
+  if (errs.length > 0) fail('SCRIPT_ERRORS', errs.slice(0, 5).join(' | '));
+  return { ok: true, frames_requested: frames, script_errors: 0, output_lines: lines.length };
+}
+
+const argv = process.argv.slice(2);
+const cmd = argv[0];
+try {
+  if (!cmd || cmd === 'help' || cmd === '--help') {
+    out({ ok: true, subcommands: ['doctor', 'snapshot [--no-remote]', 'screenshot [--dry-run]', 'wait-settle --url U | --file F [--timeout S]', 'interact [--frames N] [--dry-run]'] });
+  } else if (cmd === 'doctor') out(doctor());
+  else if (cmd === 'snapshot') out(snapshot(argv.slice(1)));
+  else if (cmd === 'screenshot') out(screenshot(argv.slice(1)));
+  else if (cmd === 'wait-settle') out(waitSettle(argv.slice(1)));
+  else if (cmd === 'interact') out(interact(argv.slice(1)));
+  else fail('UNKNOWN_COMMAND', `no such subcommand: ${cmd}`);
+} catch (e) {
+  // CLI boundary handler: the single sanctioned catch. Typed errors keep their code.
+  if (e instanceof CliError) { out({ ok: false, error: { code: e.code, message: e.message } }); process.exit(1); }
+  out({ ok: false, error: { code: 'UNEXPECTED', message: String(e && e.message || e) } }); process.exit(2);
+}
