@@ -17,6 +17,7 @@ var demo := false
 var demo_t := 0.0
 var demo_hold := 0.0
 var demo_frames := 0
+var bench_dts: Array = []
 var crime: Dictionary = {}
 var crime_wait := 2.0
 var crimes_stopped := 0
@@ -32,6 +33,7 @@ var rng := RandomNumberGenerator.new()
 var synth: Synth
 var started := false
 var step_phase := 0.0
+var last_status := ""
 var marker_mat := U.emissive(Color(1.0, 0.18, 0.2), 2.5)
 var beam_mat := U.unshaded(Color(1.0, 0.2, 0.2, 0.22), true)
 var runner_mat := U.mat(Color(0.4, 0.07, 0.09), 0.75)
@@ -81,6 +83,7 @@ func _ready() -> void:
 		pad = TouchPad.new()
 		hud.add_child(pad)
 		get_viewport().scaling_3d_scale = 0.75
+	get_viewport().scaling_3d_scale = 0.85   # raster is the bottleneck on weak GPUs; slight softness, real speed
 	get_viewport().size_changed.connect(_resized)
 	started = demo
 	hud.set_start_prompt(not started, touch_mode)
@@ -140,7 +143,7 @@ func _environment() -> void:
 	sun.light_energy = 1.25
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 170.0
+	sun.directional_shadow_max_distance = 130.0   # past this the fog swallows shadow detail anyway
 	sun.shadow_bias = 0.06
 	add_child(sun)
 
@@ -202,9 +205,20 @@ func _look(d: Vector2) -> void:
 func _process(dt: float) -> void:
 	if demo:
 		demo_frames += 1
+		if demo_frames > 30:
+			bench_dts.append(dt)
 		if demo_frames in [60, 180, 300, 420]:
 			get_viewport().get_texture().get_image().save_png("/tmp/qa/c4_f%d.png" % demo_frames)
 		if demo_frames >= 480:
+			bench_dts.sort()
+			var n := bench_dts.size()
+			var sum := 0.0
+			for x in bench_dts:
+				sum += x
+			print("BENCH " + JSON.stringify({"frames": n, "avg_fps": snappedf(n / sum, 0.1),
+				"p50_ms": snappedf(bench_dts[n / 2] * 1000.0, 0.1),
+				"p95_ms": snappedf(bench_dts[int(n * 0.95)] * 1000.0, 0.1),
+				"worst_ms": snappedf(bench_dts[n - 1] * 1000.0, 0.1)}))
 			get_tree().quit()
 	_read_input(dt)
 	_update_camera(dt)
@@ -219,7 +233,10 @@ func _process(dt: float) -> void:
 		if floor(ph) != floor(step_phase):
 			synth.step()
 		step_phase = ph
-	hud.status.text = "XP %d   DISTRICTS %d/4   CRIMES %d\n%d km/h  ·  %d FPS" % [xp, synced.count(true), crimes_stopped, int(hero.velocity.length() * 3.6), Engine.get_frames_per_second()]
+	var st_text := "XP %d   DISTRICTS %d/4   CRIMES %d\n%d km/h  ·  %d FPS" % [xp, synced.count(true), crimes_stopped, int(hero.velocity.length() * 3.6), Engine.get_frames_per_second()]
+	if st_text != last_status:
+		last_status = st_text
+		hud.status.text = st_text
 
 ## soft body-checks against cars, and pedestrians diving out of the way
 func _traffic_reactions(dt: float) -> void:
@@ -232,9 +249,10 @@ func _traffic_reactions(dt: float) -> void:
 		if e.stopped:
 			continue
 		var cp := traffic.car_pos(i)
-		var d := Vector2(hero.global_position.x - cp.x, hero.global_position.z - cp.z)
-		if d.length() < 2.5:
-			var away := Vector3(d.x, 0, d.y).normalized()
+		var dx: float = hero.global_position.x - cp.x
+		var dz: float = hero.global_position.z - cp.z
+		if dx * dx + dz * dz < 6.25:
+			var away := Vector3(dx, 0, dz).normalized()
 			hero.velocity = hero.velocity.slide(away.normalized()) + away * 8.0 + Vector3.UP * 4.5
 			synth.thud(9.0)
 			hud.toast("Bounced off traffic", Color(0.9, 0.85, 0.7))

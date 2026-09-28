@@ -196,7 +196,12 @@ func _swing(dt: float) -> void:
 		return
 	velocity.y -= G * dt
 	var w := wish()
-	velocity += w * 10.0 * dt
+	velocity += w * 6.0 * dt
+	# pump: steering WITH the motion feeds energy into the arc, against it brakes
+	if w.length() > 0.2 and velocity.length() > 3.0:
+		var along: float = w.normalized().dot(velocity.normalized())
+		if along > 0.1:
+			velocity += velocity.normalized() * along * 13.0 * dt
 	# gentle reel-in keeps tension and lifts the arc
 	rope_len = max(rope_len - 3.0 * dt, 7.0)
 	var origin := chest()

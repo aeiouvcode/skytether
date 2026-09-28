@@ -6,10 +6,11 @@
 - `screenshot` - full QA reel; asserts 4 frames, each >30KB, distinct sha256. VERIFIED 22:09: 4 frames 263-383KB, 4 distinct digests.
 - `wait-settle --url|--file` - poll a server/file until settled (for export serving).
 - `interact [--frames N]` - headless boot; asserts 0 script errors. VERIFIED 22:09: 60 frames clean.
+- `bench` - fixed 480-frame run, parses in-game BENCH line (avg_fps/p50/p95/worst); asserts line exists + fps>0 + frames>100. VERIFIED 2026-09-28: baseline 8.0/125/141.7/150.
 - User POV driving: play locally via engine (`--path . `), QA frames via `screenshot`, build via build.sh (CLI bench subcommand planned with the optimization pass).
 
 - Procedural grid city, 9x9 blocks, 4 districts, park w/ autumn trees/pond/benches -> scripts/city.gd -> VERIFIED (C1-C3 reels).
-- Pendulum web-swing (raycast facade anchor, distance-constraint rope, momentum release) -> scripts/hero.gd (_try_attach/_swing/release) -> VERIFIED (reels; constraint, not PinJoint3D).
+- Pendulum web-swing (raycast anchor, distance-constraint rope, momentum release, PUMP: steer with motion to add energy) -> scripts/hero.gd -> VERIFIED (reels; constraint, not PinJoint3D; pump reel-verified 2026-09-28).
 - Wall run / climb / ledge vault -> scripts/hero.gd (_try_wall/_wall) -> VERIFIED (C3 reels).
 - Rooftop + ground sprinting -> scripts/hero.gd (_ground) -> VERIFIED.
 - Instanced traffic (cars/vans, signal phases) + pedestrians -> scripts/traffic.gd -> VERIFIED.

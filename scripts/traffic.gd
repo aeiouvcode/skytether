@@ -133,10 +133,11 @@ func _process(dt: float) -> void:
 		elif p.s < -city.H:
 			p.s += span
 		var pos := lane_pos(p.lane, p.s, p.off)
-		var dh := Vector2(pos.x - hero_pos.x, pos.z - hero_pos.z)
-		if dh.length() < 2.6 and p.dive <= 0.0:
+		var dhx: float = pos.x - hero_pos.x
+		var dhz: float = pos.z - hero_pos.z
+		if dhx * dhx + dhz * dhz < 6.76 and p.dive <= 0.0:
 			p.dive = 1.0
-			p.ddir = -sign(dh.y if p.lane[0] == 0 else dh.x)
+			p.ddir = -sign(dhz if p.lane[0] == 0 else dhx)
 			if p.ddir == 0.0:
 				p.ddir = 1.0
 		p.dive = max(p.dive - dt * 1.4, 0.0)

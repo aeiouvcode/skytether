@@ -128,6 +128,22 @@ function waitSettle(args) {
   fail('BAD_ARGS', 'wait-settle needs --url or --file');
 }
 
+function bench(args) {
+  // fixed 480-frame demo run; parses the game's BENCH line. Non-vacuous: asserts
+  // the line exists and fps is a positive number, so a dead run cannot "pass".
+  const r = run('xvfb-run', ['-a', '-s', '-screen 0 960x540x24', GODOT,
+    '--rendering-driver', 'opengl3', '--resolution', '960x540', '--path', PROJ, '--', '--demo'],
+    { timeout: 115000 });
+  const text = r.stdout + r.stderr;
+  const errs = text.split('\n').filter(l => /SCRIPT ERROR|Parse Error/.test(l));
+  if (errs.length > 0) fail('SCRIPT_ERRORS', errs.slice(0, 3).join(' | '));
+  const line = text.split('\n').find(l => l.startsWith('BENCH '));
+  if (!line) fail('NO_BENCH', 'game produced no BENCH line - run died early or instrumentation missing');
+  const stats = JSON.parse(line.slice(6));
+  if (!(stats.avg_fps > 0) || !(stats.frames > 100)) fail('VACUOUS_BENCH', 'implausible stats: ' + line);
+  return { ok: true, renderer: 'opengl3-swiftshader-xvfb-960x540', relative_only: true, ...stats };
+}
+
 function interact(args) {
   const frames = parseInt(argVal(args, '--frames', '60'), 10);
   if (hasFlag(args, '--dry-run')) {
@@ -144,12 +160,13 @@ const argv = process.argv.slice(2);
 const cmd = argv[0];
 try {
   if (!cmd || cmd === 'help' || cmd === '--help') {
-    out({ ok: true, subcommands: ['doctor', 'snapshot [--no-remote]', 'screenshot [--dry-run]', 'wait-settle --url U | --file F [--timeout S]', 'interact [--frames N] [--dry-run]'] });
+    out({ ok: true, subcommands: ['doctor', 'snapshot [--no-remote]', 'screenshot [--dry-run]', 'wait-settle --url U | --file F [--timeout S]', 'interact [--frames N] [--dry-run]', 'bench'] });
   } else if (cmd === 'doctor') out(doctor());
   else if (cmd === 'snapshot') out(snapshot(argv.slice(1)));
   else if (cmd === 'screenshot') out(screenshot(argv.slice(1)));
   else if (cmd === 'wait-settle') out(waitSettle(argv.slice(1)));
   else if (cmd === 'interact') out(interact(argv.slice(1)));
+  else if (cmd === 'bench') out(bench(argv.slice(1)));
   else fail('UNKNOWN_COMMAND', `no such subcommand: ${cmd}`);
 } catch (e) {
   // CLI boundary handler: the single sanctioned catch. Typed errors keep their code.

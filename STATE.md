@@ -7,7 +7,8 @@
 - **Gated:** GitHub push; any public deploy. Backup mirror: git bundle handed to Main at each checkpoint.
 - **Verified:** in-engine reels (xvfb/opengl3, 480 frames): encounter start, runner tags, FULL CLEAR (CRIMES 1 / XP 150), timeout expiry, respawn, district toasts, minimap markers. Web export builds (38MB wasm / 84KB pck), strict CSP injected; only engine splash captured at 390x844 so far (swiftshader boot exceeds capture window).
 - **Done 22:09:** control-skytether.mjs (RULE 5) - doctor/snapshot/screenshot/wait-settle/interact, JSON, digest-asserted reels.
-- **Next:** optimization pass (10:17 bar) with before/after numbers via a new CLI bench subcommand, web gameplay frame, facade detail, persistence.
+- **Done (optimization cycle 1):** `bench` subcommand (asserted BENCH line: avg_fps/p50/p95/worst). Swing pump mechanic (reel-verified: full-clear banner + toasts + status in one frame). Kept wins: minimap 10 Hz, on-change strings, 0.85 3D scale, shadow 130. Honest null: no statistically real FPS delta on swiftshader (geometry/overhead-bound; MISTAKES #13).
+- **Next:** geometry-side optimization, web gameplay frame, facade detail, persistence, real-device perf.
 
 ## Standing rules (owner, via Main)
 - **Go-live gate:** nothing public (Pages / public File / store / release) without the owner's explicit yes relayed through Main. Midnight/staging windows = commits, staging, PRIVATE artifacts only.

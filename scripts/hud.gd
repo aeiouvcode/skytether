@@ -11,6 +11,8 @@ var banner: VBoxContainer
 var banner_top: Label
 var banner_name: Label
 var banner_t := 0.0
+var map_t := 0.0
+var last_compass := ""
 var toast_box: VBoxContainer
 var map_vp: SubViewport
 var map_cam: Camera3D
@@ -102,7 +104,7 @@ func build(world: World3D) -> void:
 	map_vp = SubViewport.new()
 	map_vp.size = Vector2i(256, 192)
 	map_vp.world_3d = world
-	map_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	map_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED   # manual 10 Hz refresh
 	map_vp.transparent_bg = false
 	add_child(map_vp)
 	map_cam = Camera3D.new()
@@ -239,6 +241,10 @@ func show_banner(top: String, name: String) -> void:
 	banner_t = 4.0
 
 func update(dt: float, player_pos: Vector3, yaw: float) -> void:
+	map_t -= dt
+	if map_t <= 0.0:
+		map_t = 0.1
+		map_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	map_cam.global_position = Vector3(player_pos.x, 0.0, player_pos.z)
 	map_cam.rotation = Vector3(-PI / 2, yaw, 0)
 	banner_t -= dt
@@ -253,4 +259,7 @@ func update(dt: float, player_pos: Vector3, yaw: float) -> void:
 	var deg := fposmod(-rad_to_deg(yaw), 360.0)
 	var names := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 	var i := int(round(deg / 45.0)) % 8
-	compass.text = "< %s >   %03d°" % [names[i], int(deg)]
+	var c := "< %s >   %03d°" % [names[i], int(deg)]
+	if c != last_compass:
+		last_compass = c
+		compass.text = c
