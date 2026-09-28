@@ -24,4 +24,6 @@
 - Strict CSP web build (no eval; hashed inline scripts) -> build.sh -> VERIFIED (meta in export/index.html).
 - District sync beacons + fast-travel unlock + toast cooldown -> scripts/city.gd, scripts/main.gd (_districts) -> VERIFIED.
 - QA autopilot (approach/chase crimes, foot-sprint within 40 m) -> scripts/main.gd (_autopilot) -> VERIFIED.
-- NOT DONE: persistence, encounter variety beyond 2 modes, real-phone perf data, control CLI, optimization pass.
+- Persistence (XP/crimes/district syncs, localStorage via get_interface, no eval) -> scripts/main.gd (_save/_load) -> CODE VERIFIED; restore proof pending.
+- Web phone build end-to-end -> build.sh + export/ -> VERIFIED 2026-09-28: 390x844 gameplay frame (c5_phone390.png).
+- NOT DONE: encounter variety beyond 2 modes, real-phone perf data, persistence restore proof, geometry-side optimization.

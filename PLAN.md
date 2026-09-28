@@ -6,11 +6,11 @@ SKYTETHER-Godot has every brief feature but thin depth: crimes were markers, the
 1. **Encounter loop depth** -> crimes playable: street crew chase (tag 3, 25 s) + car pursuit (web-hold 2 s, 45 s); XP, banners, stings -> PASS: reel shows start + tags + full clear (DONE: CRIMES 1 / XP 150 on camera, C3b).
 2. **control-skytether.mjs** (RULE 5) -> doctor/snapshot/screenshot/wait-settle/interact wrapping engine + export + git, JSON out -> DONE 22:09: doctor 7/7 ok; screenshot 4 frames with distinct sha256 + size asserts; interact 60 frames 0 script errors.
 3. **Optimization pass (10:17 bar)** -> CYCLE 1 DONE with honest null result: bench harness built (control CLI `bench`, BENCH line asserted non-vacuous), suspects disproven by measurement (MISTAKES #13); kept free wins (minimap 10 Hz, on-change strings, 0.85 scale, shadow 130). NEXT: geometry-side costs (collision shape count, instance counts) + real-device numbers.
-4. **Web gameplay frame truth** -> 390x844 real gameplay (not splash): longer Chrome budget or engine-driven capture -> PASS = pixels show city + touch HUD.
+4. **Web gameplay frame truth** -> DONE 2026-09-28: 390x844 shot shows city, swinging hero, touch pad (stick/JUMP/SWING/SPRINT), HUD, minimap, SND button. 55s virtual-time budget needed for wasm boot.
 5. **Facade richness** -> cornices, storefront variety, brick shader detail -> PASS = close-range wall frame shows readable detail, no shimmer.
 6. **Physics fidelity** -> swing PUMP added (steer with motion to feed the arc; direct control reduced 10->6) - reel-verified clear still lands; rope slack/tension + sag visual still open.
 7. **Sound depth** -> city ambience bed, swing-release whoosh -> PASS = spectrogram, mean <= -30 dB, max <= -12 dB, no harsh highs.
-8. **Persistence** -> district syncs, XP, best times in localStorage (JavaScriptBridge, CSP-safe) -> PASS = reload keeps progress.
+8. **Persistence** -> CODE COMPLETE (save on clear/sync, restore on boot; xp/crimes/synced). OPEN: two-load camera proof of a restored save.
 9. **Pursuit camera framing** -> keep pursuer + target framed in car encounters -> PASS = reel frames show both.
 
 ## Process rules

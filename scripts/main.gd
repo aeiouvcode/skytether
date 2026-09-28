@@ -87,6 +87,7 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_resized)
 	started = demo
 	hud.set_start_prompt(not started, touch_mode)
+	_load()
 	_resized()
 
 func _resized() -> void:
@@ -369,6 +370,39 @@ func _update_camera(dt: float) -> void:
 	arm.spring_length = lerp(arm.spring_length, 5.0 + clamp(speed / 40.0, 0.0, 1.0) * 3.5, dt * 3.0)
 	cam.fov = lerp(cam.fov, 70.0 + clamp(speed / 45.0, 0.0, 1.0) * 16.0, dt * 3.0)
 
+# ---------------- persistence (web localStorage; CSP-safe, no eval) ----------------
+func _save() -> void:
+	if not OS.has_feature("web"):
+		return
+	var ls = JavaScriptBridge.get_interface("localStorage")
+	if ls == null:
+		return
+	ls.setItem("skytether_save", JSON.stringify({"xp": xp, "crimes": crimes_stopped, "synced": synced}))
+
+func _load() -> void:
+	if not OS.has_feature("web"):
+		return
+	var ls = JavaScriptBridge.get_interface("localStorage")
+	if ls == null:
+		return
+	var raw = ls.getItem("skytether_save")
+	if raw == null or str(raw) == "":
+		return
+	var data = JSON.parse_string(str(raw))
+	if typeof(data) != TYPE_DICTIONARY:
+		return
+	xp = int(data.get("xp", 0))
+	crimes_stopped = int(data.get("crimes", 0))
+	var sv = data.get("synced", [])
+	if typeof(sv) == TYPE_ARRAY and sv.size() == 4:
+		for d in 4:
+			if sv[d]:
+				synced[d] = true
+				city.district_fog[d].visible = false
+				for b in city.beacons:
+					if b.district == d:
+						b.node.get_node("Beam").visible = false
+
 func _on_landed(v: float) -> void:
 	synth.thud(v)
 	if v > 22.0:
@@ -502,6 +536,7 @@ func _enc_end(win: bool) -> void:
 		hud.show_banner("CRIME STOPPED", crime.name)
 		hud.toast("CRIME STOPPED  ·  %s  ·  +150 XP" % crime.name, Color(1.0, 0.72, 0.3))
 		crime_wait = 4.0
+		_save()
 	else:
 		crimes_fled += 1
 		hud.toast("SUSPECTS ESCAPED  ·  %s" % crime.name, Color(1.0, 0.45, 0.45))
@@ -612,3 +647,4 @@ func _districts(dt: float) -> void:
 			hud.toast("FAST TRAVEL POINT UNLOCKED  ·  %s" % City.DISTRICTS[di], Color(1.0, 0.72, 0.3))
 			city.district_fog[di].visible = false
 			b.node.get_node("Beam").visible = false
+			_save()
