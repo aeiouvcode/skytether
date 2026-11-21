@@ -647,6 +647,8 @@ func _enc_end(win: bool) -> void:
 		crimes_fled += 1
 		hud.toast("SUSPECTS ESCAPED  ·  %s" % crime.name, Color(1.0, 0.45, 0.45))
 		crime_wait = 6.0
+	if demo and enc.get("mode", "") == "air":
+		demo_max = demo_frames + 30   # seq reel: end 30 frames after the air outcome
 	crime = {}
 	enc = {}
 
