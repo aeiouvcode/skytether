@@ -72,24 +72,37 @@ function snapshot(args) {
 
 function screenshot(args) {
   const extra = argVal(args, '--extra', null);
+  const seq = parseInt(argVal(args, '--seq', '0'), 10);
+  const maxf = parseInt(argVal(args, '--max', '480'), 10);
   const demoArgs = ['--demo'];
   if (extra) demoArgs.push(extra);
+  if (seq > 0) demoArgs.push(`--shot-every=${seq}`, `--demo-max=${maxf}`);
   if (hasFlag(args, '--dry-run')) {
-    return { ok: true, dry_run: true, would_run: `xvfb-run ${GODOT} --rendering-driver opengl3 --resolution 960x540 -- --demo${extra ? ' ' + extra : ''}`, asserts: ['4 frame files', 'each >30000 bytes', 'distinct sha256'] };
+    return { ok: true, dry_run: true, would_run: `xvfb-run ${GODOT} --rendering-driver opengl3 --resolution 960x540 -- ${demoArgs.join(' ')}`, asserts: ['4 frame files', 'each >30000 bytes', 'distinct sha256'] };
   }
   if (!existsSync(GODOT)) fail('NO_GODOT', `engine missing at ${GODOT}`);
   mkdirSync(QA, { recursive: true });
-  const frames = [60, 180, 300, 420];
-  for (const f of frames) {
-    const p = join(QA, `c4_f${f}.png`);
-    if (existsSync(p)) run('rm', [p]);
-  }
+  for (const f of readdirSync(QA).filter(f => /^(c4|seq)_f\d+\.png$/.test(f))) run('rm', [join(QA, f)]);
   const r = run('xvfb-run', ['-a', '-s', '-screen 0 960x540x24', GODOT,
     '--rendering-driver', 'opengl3', '--resolution', '960x540', '--path', PROJ, '--', ...demoArgs],
-    { timeout: 115000 });
+    { timeout: seq > 0 ? 420000 : 115000 });
   const errs = (r.stderr + r.stdout).split('\n').filter(l => /SCRIPT ERROR|Parse Error/.test(l));
   if (errs.length > 0) fail('SCRIPT_ERRORS', errs.slice(0, 3).join(' | '));
   // non-vacuous asserts: count, size, distinct digests
+  if (seq > 0) {
+    const files = readdirSync(QA).filter(f => /^seq_f\d+\.png$/.test(f)).sort((a, b) => parseInt(a.match(/\d+/)[0], 10) - parseInt(b.match(/\d+/)[0], 10));
+    if (files.length < 4) fail('FRAMES_MISSING', `expected >=4 seq frames, got ${files.length}`);
+    const got = files.map(f => {
+      const p = join(QA, f);
+      const bytes = statSync(p).size;
+      if (bytes < 30000) fail('FRAME_SUSPICIOUS', `${p} only ${bytes} bytes - likely a blank capture`);
+      return { path: p, bytes, sha256: sha256(p) };
+    });
+    const digests = new Set(got.map(g => g.sha256));
+    if (digests.size !== got.length) fail('FRAME_DUPLICATE', 'identical digests across seq frames - capture is not live');
+    return { ok: true, mode: 'seq', frames: got };
+  }
+  const frames = [60, 180, 300, 420];
   const got = [];
   for (const f of frames) {
     const p = join(QA, `c4_f${f}.png`);
@@ -163,7 +176,7 @@ const argv = process.argv.slice(2);
 const cmd = argv[0];
 try {
   if (!cmd || cmd === 'help' || cmd === '--help') {
-    out({ ok: true, subcommands: ['doctor', 'snapshot [--no-remote]', 'screenshot [--extra --air] [--dry-run]', 'wait-settle --url U | --file F [--timeout S]', 'interact [--frames N] [--dry-run]', 'bench'] });
+    out({ ok: true, subcommands: ['doctor', 'snapshot [--no-remote]', 'screenshot [--extra --air] [--seq N --max M] [--dry-run]', 'wait-settle --url U | --file F [--timeout S]', 'interact [--frames N] [--dry-run]', 'bench'] });
   } else if (cmd === 'doctor') out(doctor());
   else if (cmd === 'snapshot') out(snapshot(argv.slice(1)));
   else if (cmd === 'screenshot') out(screenshot(argv.slice(1)));

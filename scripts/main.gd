@@ -17,6 +17,8 @@ var demo := false
 var demo_t := 0.0
 var demo_hold := 0.0
 var demo_frames := 0
+var shot_every := 0
+var demo_max := 480
 var bench_dts: Array = []
 var crime: Dictionary = {}
 var crime_wait := 2.0
@@ -51,6 +53,11 @@ func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	demo = "--demo" in args
 	demo_air = "--air" in args
+	for a in args:
+		if a.begins_with("--shot-every="):
+			shot_every = int(a.get_slice("=", 1))
+		elif a.begins_with("--demo-max="):
+			demo_max = int(a.get_slice("=", 1))
 	if demo and demo_air:
 		crime_wait = 0.5   # QA reel: get the drone on camera early
 	touch_mode = "--touch" in args
@@ -217,9 +224,12 @@ func _process(dt: float) -> void:
 		demo_frames += 1
 		if demo_frames > 30:
 			bench_dts.append(dt)
-		if demo_frames in [60, 180, 300, 420]:
+		if shot_every > 0:
+			if demo_frames % shot_every == 0 and demo_frames > 30:
+				get_viewport().get_texture().get_image().save_png("/tmp/qa/seq_f%d.png" % demo_frames)
+		elif demo_frames in [60, 180, 300, 420]:
 			get_viewport().get_texture().get_image().save_png("/tmp/qa/c4_f%d.png" % demo_frames)
-		if demo_frames >= 480:
+		if demo_frames >= demo_max:
 			bench_dts.sort()
 			var n := bench_dts.size()
 			var sum := 0.0
@@ -540,12 +550,12 @@ func _enc_tick(dt: float) -> void:
 				settled.y = enc.wp.y - 5.0 + sin(Time.get_ticks_msec() * 0.003) * 1.2
 				drone.global_position = settled
 			else:
-				var spd4: float = 9.0 * (1.0 + 0.18 * float(enc.yanks))
+				var spd4: float = (6.0 if demo else 9.0) * (1.0 + 0.18 * float(enc.yanks))
 				var to4: Vector3 = enc.wp - dp
 				if to4.length() < 2.0:
 					# demo keeps the drone in the hero's neighbourhood so the reel can reach it
 					enc.wp = _pick_rooftop(hp, 15.0, 60.0) if demo else _pick_rooftop(dp, 50.0, 160.0)
-					enc.pause = 2.5
+					enc.pause = 3.5 if demo else 2.5
 				else:
 					drone.global_position = dp + to4.normalized() * min(spd4 * dt, to4.length())
 					drone.rotation.y = lerp_angle(drone.rotation.y, atan2(-to4.x, -to4.z), 1.0 - exp(-4.0 * dt))
@@ -556,7 +566,7 @@ func _enc_tick(dt: float) -> void:
 			crime.map.global_position = Vector3(dp.x, -95, dp.z)
 			enc.yank_cd = max(enc.yank_cd - dt, 0.0)
 			var d3 := dp.distance_to(hp)
-			var yank_r := 8.0 if demo else 5.0
+			var yank_r := 10.0 if demo else 5.0
 			if d3 < yank_r and enc.yank_cd <= 0.0:
 				enc.yanks += 1
 				enc.yank_cd = 1.2
