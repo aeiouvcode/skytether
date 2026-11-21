@@ -13,6 +13,12 @@ SKYTETHER-Godot has every brief feature but thin depth: crimes were markers, the
 8. **Persistence** -> CODE COMPLETE (save on clear/sync, restore on boot; xp/crimes/synced). OPEN: two-load camera proof of a restored save.
 9. **Pursuit camera framing** -> keep pursuer + target framed in car encounters -> PASS = reel frames show both.
 
+## Canary C6 (2026-11-21): third encounter mode - SKY SNATCH
+Problem: only two encounter mechanics exist (street tag x3, car web-hold); CRIME_NAMES lists 4 names but 3 reuse the street path. Depth gap, logic-over-surface rule.
+Move: aerial intercept mode. A drone hauling loot hops between rooftops (city.buildings tops, pause 2.5 s per hop); hero must close within 5 m 3D for a web-yank, 3 yanks down it (drone speeds up 18% per yank); loot bag drops to the street and must be recovered within the remaining 60 s. Reward 200 XP (harder), banner reward made mode-dependent.
+Pass-tests: (1) interact 60 frames 0 script errors; (2) `--demo --air` reel shows encounter on camera - HUD // SKY SNATCH, yanks counter, drone frame; (3) bench before/after within noise (mode adds 1 node when idle); (4) security check: no new web/eval surface, CSP untouched.
+RESULT 2026-11-21: PASS. (1) interact 120+400 frames 0 errors. (2) reel: trigger + hops + dip live on camera across 3 runs; run 3 f420 shows YANKS 1/3 - yank path runtime-proven. (3) bench identical within noise. (4) confirmed: --air is local arg / query-param string find only. Open: yanks 2-3 + bag recovery not camera-proven (same code path).
+
 ## Process rules
 - Browser only when strictly necessary (local/CLI/API first).
 - 20-minute cap without a solve -> log, escalate to owner via Main, take next move; loop-stuck (same failing action re-run) IS the signal.

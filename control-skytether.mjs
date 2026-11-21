@@ -71,8 +71,11 @@ function snapshot(args) {
 }
 
 function screenshot(args) {
+  const extra = argVal(args, '--extra', null);
+  const demoArgs = ['--demo'];
+  if (extra) demoArgs.push(extra);
   if (hasFlag(args, '--dry-run')) {
-    return { ok: true, dry_run: true, would_run: `xvfb-run ${GODOT} --rendering-driver opengl3 --resolution 960x540 -- --demo`, asserts: ['4 frame files', 'each >30000 bytes', 'distinct sha256'] };
+    return { ok: true, dry_run: true, would_run: `xvfb-run ${GODOT} --rendering-driver opengl3 --resolution 960x540 -- --demo${extra ? ' ' + extra : ''}`, asserts: ['4 frame files', 'each >30000 bytes', 'distinct sha256'] };
   }
   if (!existsSync(GODOT)) fail('NO_GODOT', `engine missing at ${GODOT}`);
   mkdirSync(QA, { recursive: true });
@@ -82,7 +85,7 @@ function screenshot(args) {
     if (existsSync(p)) run('rm', [p]);
   }
   const r = run('xvfb-run', ['-a', '-s', '-screen 0 960x540x24', GODOT,
-    '--rendering-driver', 'opengl3', '--resolution', '960x540', '--path', PROJ, '--', '--demo'],
+    '--rendering-driver', 'opengl3', '--resolution', '960x540', '--path', PROJ, '--', ...demoArgs],
     { timeout: 115000 });
   const errs = (r.stderr + r.stdout).split('\n').filter(l => /SCRIPT ERROR|Parse Error/.test(l));
   if (errs.length > 0) fail('SCRIPT_ERRORS', errs.slice(0, 3).join(' | '));
@@ -160,7 +163,7 @@ const argv = process.argv.slice(2);
 const cmd = argv[0];
 try {
   if (!cmd || cmd === 'help' || cmd === '--help') {
-    out({ ok: true, subcommands: ['doctor', 'snapshot [--no-remote]', 'screenshot [--dry-run]', 'wait-settle --url U | --file F [--timeout S]', 'interact [--frames N] [--dry-run]', 'bench'] });
+    out({ ok: true, subcommands: ['doctor', 'snapshot [--no-remote]', 'screenshot [--extra --air] [--dry-run]', 'wait-settle --url U | --file F [--timeout S]', 'interact [--frames N] [--dry-run]', 'bench'] });
   } else if (cmd === 'doctor') out(doctor());
   else if (cmd === 'snapshot') out(snapshot(argv.slice(1)));
   else if (cmd === 'screenshot') out(screenshot(argv.slice(1)));

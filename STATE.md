@@ -1,7 +1,7 @@
 # SKYTETHER (Godot) - STATE
 
 - **Repo/branch:** aeiouvcode/skytether, branch `godot` (main + Pages belong to the Three.js sibling - never touch).
-- **HEAD:** reconstruction commit after the 2026-09-27 sandbox wipe (see git log). Original commits 0b85123 (C3) and 804a306 (C3b) were lost unpushed; content rebuilt verbatim from the task transcript and re-verified. Remote still `e74b270` (C2) - pushes gated on the owner's batch go-live yes; browser-bridge token route retired, Main coordinates the sanctioned push route.
+- **HEAD:** C6 (third encounter mode) local, unpushed. Remote still `e74b270` (C2) - pushes gated on the owner's batch go-live yes; browser-bridge token route retired, Main coordinates the sanctioned push route.
 - **Staged locally:** C3/C3b - crime encounter loop (street crew chase w/ tag x3, car pursuit web-hold), soft car body-checks, diving pedestrians, pursuit pulse + win/lose stings + mute (M / SND button), XP + FPS in HUD, big start-prompt card, QA autopilot (approach/chase/foot-sprint), crew-flee redesign, district-toast cooldown.
 - **Live:** nothing. No Pages deploy of this build without explicit owner go.
 - **Gated:** GitHub push; any public deploy. Backup mirror: git bundle handed to Main at each checkpoint.
@@ -9,6 +9,7 @@
 - **Done 22:09:** control-skytether.mjs (RULE 5) - doctor/snapshot/screenshot/wait-settle/interact, JSON, digest-asserted reels.
 - **Done (optimization cycle 1):** `bench` subcommand (asserted BENCH line: avg_fps/p50/p95/worst). Swing pump mechanic (reel-verified: full-clear banner + toasts + status in one frame). Kept wins: minimap 10 Hz, on-change strings, 0.85 3D scale, shadow 130. Honest null: no statistically real FPS delta on swiftshader (geometry/overhead-bound; MISTAKES #13).
 - **Done:** PERSISTENCE (XP/crimes/district syncs <-> localStorage, CSP-safe, no eval; save on clear+sync, restore on boot; end-to-end restore not yet camera-verified). WEB GAMEPLAY FRAME captured: 390x844 Chrome/swiftshader shot shows city + hero mid-swing + touch UI + HUD + SND button (long-standing gap closed).
+- **Done 2026-11-21 (C6):** third encounter mode SKY SNATCH - drone hauls loot between rooftops (city.buildings tops), winch dip window (5 m) on 2.5 s pauses, 3 web-yanks (5 m, 8 m in demo, 1.2 s cooldown) down it, bag drops for ground recovery, 60 s timer, +200 XP. Reel-proven (`screenshot --extra --air`, new CLI passthrough): encounter trigger, rooftop hops, dip, YANKS 1/3 on camera, 0 script errors. Yanks 2-3 + bag recovery exercised in code path only, not on camera. Bench unchanged (7.5/133.3/144.8 vs 7.5/133.3/143.8 baseline). Autopilot note: reel runs real-delta (~6-8 fps swiftshader), so 420 frames = ~60 s game time.
 - **Next:** geometry-side optimization, facade detail, persistence restore proof, real-device perf.
 
 ## Standing rules (owner, via Main)

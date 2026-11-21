@@ -25,6 +25,9 @@ var crimes_fled := 0
 var xp := 0
 var enc: Dictionary = {}
 var runners: Array = []
+var drone: Node3D = null
+var bag: Node3D = null
+var demo_air := false
 var car_bump := 0.0
 var synced := [false, false, false, false]
 var cur_district := -1
@@ -38,13 +41,18 @@ var marker_mat := U.emissive(Color(1.0, 0.18, 0.2), 2.5)
 var beam_mat := U.unshaded(Color(1.0, 0.2, 0.2, 0.22), true)
 var runner_mat := U.mat(Color(0.4, 0.07, 0.09), 0.75)
 var skin_mat := U.mat(Color(0.72, 0.55, 0.42), 0.8)
+var loot_mat := U.emissive(Color(1.0, 0.72, 0.2), 1.6)
 const CRIME_NAMES := [["STREET THEFT", "Bag snatch in progress"], ["MUGGING", "Civilian cornered"],
-	["CAR PURSUIT", "Stolen vehicle fleeing"], ["STOREFRONT ROBBERY", "Alarm tripped"]]
+	["CAR PURSUIT", "Stolen vehicle fleeing"], ["STOREFRONT ROBBERY", "Alarm tripped"],
+	["SKY SNATCH", "Drone hauling stolen goods"]]
 
 func _ready() -> void:
 	rng.randomize()
 	var args := OS.get_cmdline_user_args()
 	demo = "--demo" in args
+	demo_air = "--air" in args
+	if demo and demo_air:
+		crime_wait = 0.5   # QA reel: get the drone on camera early
 	touch_mode = "--touch" in args
 	if OS.has_feature("web"):
 		# read the query string without eval, so the strict CSP (no unsafe-eval) holds
@@ -52,6 +60,7 @@ func _ready() -> void:
 		var q = str(loc.search) if loc != null else ""
 		if q != "":
 			demo = demo or q.find("demo=1") != -1
+			demo_air = demo_air or q.find("air=1") != -1
 			touch_mode = q.find("touch=1") != -1
 	touch_mode = touch_mode or DisplayServer.is_touchscreen_available()
 	_inputs()
@@ -297,6 +306,8 @@ func _chase_target() -> Vector3:
 		return Vector3.INF
 	if enc.mode == "car":
 		return traffic.car_pos(crime.car)
+	if enc.mode == "air":
+		return bag.global_position if enc.get("recover", false) else drone.global_position
 	var best := Vector3.INF
 	var bd := 1e9
 	for r in runners:
@@ -339,7 +350,7 @@ func _autopilot(dt: float) -> void:
 			var to_c := -Vector2(p.x, p.z).normalized()
 			var target_yaw := atan2(-to_c.x, -to_c.y)
 			yaw = lerp_angle(yaw, snappedf(target_yaw, PI / 2), dt * 2.0)
-	var close := tgt != Vector3.INF and Vector3(tgt.x - p.x, 0, tgt.z - p.z).length() < 40.0
+	var close: bool = tgt != Vector3.INF and not (enc.get("mode", "") == "air" and not enc.get("recover", false)) and Vector3(tgt.x - p.x, 0, tgt.z - p.z).length() < 40.0
 	if hero.st == Hero.St.WALL:
 		hero.jump_pressed = true
 	if close:
@@ -427,10 +438,21 @@ func _crimes(dt: float) -> void:
 	crime.node.get_child(0).position.y = 4.5 + sin(Time.get_ticks_msec() * 0.004) * 0.4
 	crime.node.get_child(0).rotation.y += dt * 2.0
 	crime.map.global_position = Vector3(pos.x, -95, pos.z)
+	if crime.get("air", false) and drone:
+		drone.global_position = pos + Vector3(0, sin(Time.get_ticks_msec() * 0.003) * 0.4, 0)
+		_spin_rotors(drone, dt)
+		bag.global_position = drone.global_position + Vector3(0, -1.1, 0)
 	var hp := hero.global_position
 	var dist := Vector2(hp.x - pos.x, hp.z - pos.z).length()
 	hud.obj_title.text = "// %s" % crime.name
 	hud.obj_sub.text = "%s · %d m" % [crime.sub, int(dist)]
+	if crime.get("air", false):
+		# air trigger is a 3D band around the hover point, not a ground circle
+		var trig_r4 := 14.0 if demo else 10.0
+		var trig_h4 := 14.0 if demo else 9.0
+		if dist < trig_r4 and abs(hp.y - pos.y) < trig_h4:
+			_enc_start()
+		return
 	var trig_r := 13.0 if demo else 9.0
 	var trig_h := 15.0 if demo else 8.0
 	if dist < trig_r and hp.y < pos.y + trig_h:
@@ -441,6 +463,14 @@ func _enc_start() -> void:
 		traffic.set_flee(crime.car, true, 17.5)
 		enc = {"mode": "car", "t": 45.0, "catch": 0.0}
 		hud.toast("PURSUIT  ·  stay on the car to web it", Color(1.0, 0.72, 0.3))
+	elif crime.get("air", false):
+		# drone holds its rooftop for a beat, then hops; 3 web-yanks down it
+		enc = {"mode": "air", "t": 60.0, "yanks": 0, "wp": drone.global_position,
+			"pause": 4.0 if demo else 2.0, "recover": false, "bag_vy": 0.0, "yank_cd": 0.0}
+		if demo:
+			# QA: the first hop brings the drone to a low rooftop near the hero
+			enc.wp = _pick_rooftop(hero.global_position, 15.0, 50.0)
+		hud.toast("SKY SNATCH  ·  web-yank the drone x3", Color(1.0, 0.72, 0.3))
 	else:
 		# the crew bolts: three runners flee along the nearest street
 		for m in crime.node.get_children():
@@ -481,6 +511,65 @@ func _enc_tick(dt: float) -> void:
 		if enc.catch >= 2.0:
 			_enc_end(true)
 			return
+	elif enc.mode == "air":
+		_spin_rotors(drone, dt)
+		if enc.recover:
+			if bag.global_position.y > 0.35:
+				enc.bag_vy += 22.0 * dt
+				var bp2: Vector3 = bag.global_position
+				bp2.y = max(bp2.y - enc.bag_vy * dt, 0.35)
+				bag.global_position = bp2
+				bag.rotation.y += dt * 3.0
+			drone.global_position += Vector3(0, 12.0 * dt, 0)
+			if drone.global_position.y > 90.0:
+				drone.visible = false
+			crime.node.global_position = bag.global_position
+			crime.map.global_position = Vector3(bag.global_position.x, -95, bag.global_position.z)
+			var dbag := bag.global_position.distance_to(hp)
+			hud.obj_title.text = "// SKY SNATCH"
+			hud.obj_sub.text = "%ds  ·  RECOVER THE BAG  ·  %d m" % [int(enc.t), int(dbag)]
+			if dbag < 4.0:
+				_enc_end(true)
+				return
+		else:
+			var dp: Vector3 = drone.global_position
+			if enc.pause > 0.0:
+				enc.pause -= dt
+				# winch window: the drone dips 5 m while it holds a rooftop - that is the opening
+				var settled: Vector3 = dp.lerp(enc.wp, 1.0 - exp(-3.0 * dt))
+				settled.y = enc.wp.y - 5.0 + sin(Time.get_ticks_msec() * 0.003) * 1.2
+				drone.global_position = settled
+			else:
+				var spd4: float = 9.0 * (1.0 + 0.18 * float(enc.yanks))
+				var to4: Vector3 = enc.wp - dp
+				if to4.length() < 2.0:
+					# demo keeps the drone in the hero's neighbourhood so the reel can reach it
+					enc.wp = _pick_rooftop(hp, 15.0, 60.0) if demo else _pick_rooftop(dp, 50.0, 160.0)
+					enc.pause = 2.5
+				else:
+					drone.global_position = dp + to4.normalized() * min(spd4 * dt, to4.length())
+					drone.rotation.y = lerp_angle(drone.rotation.y, atan2(-to4.x, -to4.z), 1.0 - exp(-4.0 * dt))
+			dp = drone.global_position
+			bag.global_position = dp + Vector3(0, -1.1, 0)
+			crime.node.global_position = dp
+			crime.node.get_child(0).rotation.y += dt * 2.0
+			crime.map.global_position = Vector3(dp.x, -95, dp.z)
+			enc.yank_cd = max(enc.yank_cd - dt, 0.0)
+			var d3 := dp.distance_to(hp)
+			var yank_r := 8.0 if demo else 5.0
+			if d3 < yank_r and enc.yank_cd <= 0.0:
+				enc.yanks += 1
+				enc.yank_cd = 1.2
+				synth.chime()
+				if enc.yanks >= 3:
+					enc.recover = true
+					hud.toast("DRONE DOWN  ·  grab the loot", Color(0.5, 1.0, 0.55))
+				else:
+					hud.toast("WEB YANK  ·  %d/3" % enc.yanks, Color(1.0, 0.72, 0.3))
+					enc.wp = _pick_rooftop(hp, 60.0, 200.0)
+					enc.pause = 0.0
+			hud.obj_title.text = "// SKY SNATCH"
+			hud.obj_sub.text = "%ds  ·  YANKS %d/3  ·  %d m" % [int(enc.t), enc.yanks, int(d3)]
 	else:
 		var left := 0
 		var nearest := 1e9
@@ -526,15 +615,22 @@ func _enc_end(win: bool) -> void:
 	for r in runners:
 		r.node.queue_free()
 	runners.clear()
+	if drone:
+		drone.queue_free()
+		drone = null
+	if bag:
+		bag.queue_free()
+		bag = null
 	crime.node.queue_free()
 	crime.map.queue_free()
 	synth.danger(false)
 	synth.sting(win)
 	if win:
+		var reward := 200 if enc.get("mode", "") == "air" else 150
 		crimes_stopped += 1
-		xp += 150
+		xp += reward
 		hud.show_banner("CRIME STOPPED", crime.name)
-		hud.toast("CRIME STOPPED  ·  %s  ·  +150 XP" % crime.name, Color(1.0, 0.72, 0.3))
+		hud.toast("CRIME STOPPED  ·  %s  ·  +%d XP" % [crime.name, reward], Color(1.0, 0.72, 0.3))
 		crime_wait = 4.0
 		_save()
 	else:
@@ -558,6 +654,51 @@ func _runner_node() -> Node3D:
 	node.add_child(head)
 	return node
 
+func _drone_node() -> Node3D:
+	# quad-rotor hauler: flat body, four spinning rotors (children 1-4), red beacon
+	var node := Node3D.new()
+	var body := MeshInstance3D.new()
+	body.mesh = U.box(Vector3(1.0, 0.28, 1.0))
+	body.material_override = U.mat(Color(0.12, 0.13, 0.15), 0.5, 0.6)
+	node.add_child(body)
+	for k in 4:
+		var rot := MeshInstance3D.new()
+		rot.mesh = U.cyl(0.42, 0.04, 10)
+		rot.material_override = U.unshaded(Color(0.75, 0.78, 0.8, 0.5), true)
+		rot.position = Vector3(0.62 if k % 2 == 0 else -0.62, 0.18, 0.62 if k < 2 else -0.62)
+		node.add_child(rot)
+	var beacon := MeshInstance3D.new()
+	beacon.mesh = U.sph(0.09, 6, 4)
+	beacon.material_override = marker_mat
+	beacon.position.y = -0.2
+	node.add_child(beacon)
+	return node
+
+func _bag_node() -> Node3D:
+	var node := Node3D.new()
+	var m := MeshInstance3D.new()
+	m.mesh = U.box(Vector3(0.55, 0.4, 0.55))
+	m.material_override = loot_mat
+	node.add_child(m)
+	return node
+
+func _spin_rotors(node: Node3D, dt: float) -> void:
+	for k in range(1, 5):
+		node.get_child(k).rotation.y += dt * 30.0
+
+func _pick_rooftop(near: Vector3, dmin: float, dmax: float) -> Vector3:
+	# random building top in a distance band; demo keeps it low so the swing can reach
+	for tries in 30:
+		var b: Dictionary = city.buildings[rng.randi() % city.buildings.size()]
+		var c: Vector2 = b.rect.get_center()
+		var d := Vector2(c.x - near.x, c.y - near.z).length()
+		if d < dmin or d > dmax or b.h < 14.0:
+			continue
+		if demo and b.h > 20.0:
+			continue
+		return Vector3(c.x, b.h + 5.0, c.y)
+	return Vector3(near.x, 20.0 if demo else 30.0, near.z)
+
 func _nearest_lane(pos: Vector3) -> Array:
 	var best: Array = city.lanes()[0]
 	var bd := 1e9
@@ -569,12 +710,17 @@ func _nearest_lane(pos: Vector3) -> Array:
 	return best
 
 func _spawn_crime() -> void:
-	var kind := 0 if demo else rng.randi() % CRIME_NAMES.size()
+	var kind := 4 if (demo and demo_air) else (0 if demo else rng.randi() % CRIME_NAMES.size())
 	var pos := Vector3.ZERO
 	var car := -1
 	if kind == 2:
 		car = rng.randi() % traffic.cars.size()
 		pos = traffic.car_pos(car)
+	elif kind == 4:
+		# rooftop anchor for the drone: ahead of the hero in demo so the reel sees it
+		var f4 := Vector3(-sin(yaw), 0, -cos(yaw))
+		var near4: Vector3 = hero.global_position + f4 * 80.0 if demo else hero.global_position
+		pos = _pick_rooftop(near4, 0.0 if demo else 90.0, 60.0 if demo else 320.0)
 	else:
 		var lanes := city.lanes()
 		if demo:
@@ -591,7 +737,8 @@ func _spawn_crime() -> void:
 				var d := pos.distance_to(hero.global_position)
 				if d > 90.0 and d < 320.0:
 					break
-	pos.y = 0.2
+	if kind != 4:
+		pos.y = 0.2
 	var node := Node3D.new()
 	var gem := MeshInstance3D.new()
 	gem.mesh = U.sph(0.7, 4, 2)
@@ -604,7 +751,7 @@ func _spawn_crime() -> void:
 	beam.material_override = beam_mat
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.add_child(beam)
-	if car < 0:
+	if car < 0 and kind != 4:
 		for k in 3:
 			var t := MeshInstance3D.new()
 			t.mesh = U.caps(0.26, 1.7)
@@ -613,12 +760,19 @@ func _spawn_crime() -> void:
 			node.add_child(t)
 	add_child(node)
 	node.global_position = pos
+	if kind == 4:
+		drone = _drone_node()
+		add_child(drone)
+		drone.global_position = pos
+		bag = _bag_node()
+		add_child(bag)
+		bag.global_position = pos + Vector3(0, -1.1, 0)
 	var mk := MeshInstance3D.new()
 	mk.mesh = U.cyl(5.0, 1.0, 12)
 	mk.material_override = U.unshaded(Color(1.0, 0.2, 0.22))
 	mk.layers = City.MAP_LAYER
 	add_child(mk)
-	crime = {"pos": pos, "car": car, "name": CRIME_NAMES[kind][0], "sub": CRIME_NAMES[kind][1], "node": node, "map": mk}
+	crime = {"pos": pos, "car": car, "air": kind == 4, "name": CRIME_NAMES[kind][0], "sub": CRIME_NAMES[kind][1], "node": node, "map": mk}
 	synth.alert()
 	hud.toast("NEW CRIME  ·  %s" % CRIME_NAMES[kind][0], Color(1.0, 0.45, 0.45))
 
