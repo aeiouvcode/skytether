@@ -19,6 +19,11 @@ Move: aerial intercept mode. A drone hauling loot hops between rooftops (city.bu
 Pass-tests: (1) interact 60 frames 0 script errors; (2) `--demo --air` reel shows encounter on camera - HUD // SKY SNATCH, yanks counter, drone frame; (3) bench before/after within noise (mode adds 1 node when idle); (4) security check: no new web/eval surface, CSP untouched.
 RESULT 2026-11-21: PASS. (1) interact 120+400 frames 0 errors. (2) reel: trigger + hops + dip live on camera across 3 runs; run 3 f420 shows YANKS 1/3 - yank path runtime-proven. (3) bench identical within noise. (4) confirmed: --air is local arg / query-param string find only. Open: yanks 2-3 + bag recovery not camera-proven (same code path).
 
+## Canary C7 (queued): facade detail - the critic's biggest visual deduction (5.5/10)
+Problem: towers are flat boxes with one window-grid shader; close walls read blank (seen in C6 reel f300/f420 close-ups).
+Candidate moves (prototype empirically per RULE 6): (a) cornice/parapet band + ground-floor storefront band in the facade shader (cheapest, one shader change); (b) per-instance colour/height variation pass; (c) brick/course micro-detail via shader noise at close range.
+Pass-tests: close-range wall frame (new CLI screenshot pose or demo reel) shows readable detail, no aliasing shimmer at distance; bench within noise.
+
 ## Process rules
 - Browser only when strictly necessary (local/CLI/API first).
 - 20-minute cap without a solve -> log, escalate to owner via Main, take next move; loop-stuck (same failing action re-run) IS the signal.
