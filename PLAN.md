@@ -25,6 +25,11 @@ Shipped (shaders/building.gdshader only): brick coursing with per-axis fwidth fa
 RESULT: PASS. Before/after standard reels: close-range wall frames show window reveals + subtle coursing, zero speckle; first iteration aliased badly at grazing angles (u-axis hash not faded, glass towers included) - caught on camera, fixed (per-axis fade, style 3 excluded). Bench: 7.5/133.3/142.9 vs 7.5/133.3/143.7 baseline - no measurable cost (swiftshader).
 Notes: critic nit recorded - yank-3 frame never shows a 3/3 counter (expiring 2/3 toast stacks above DRONE DOWN), doc-only, no rework. Critic score-mover queued: one shipping-scale capture without QA aids, or a note on why demo scale is representative - QA aids are cosmetic scale/framing only, encounter logic identical; no-aids reel candidate for a future canary.
 
+## Critic score-movers after C7 (8.6/~5.6), ranked
+1. Second facade style in the same frame as the brick - prove the variety claim (awning variety only partially proven: one awning in frame).
+2. SHADOWING STEP (blob/projected shadows or better) - lighting/atmosphere is now the largest visual deduction, bigger lift than more texture work. Candidate: projected blob shadows under hero/cars/peds, or enable directional shadow tuning pass; measure bench before/after.
+3. Motion clip at grazing angles proving the fwidth fade (no shimmer in movement, not just stills).
+
 ## Process rules
 - Browser only when strictly necessary (local/CLI/API first).
 - 20-minute cap without a solve -> log, escalate to owner via Main, take next move; loop-stuck (same failing action re-run) IS the signal.
