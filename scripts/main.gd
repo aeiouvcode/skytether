@@ -19,6 +19,9 @@ var demo_hold := 0.0
 var demo_frames := 0
 var shot_every := 0
 var demo_max := 480
+var evt_shot := ""
+var evt_delay := 0
+var cam_track := 0.0
 var bench_dts: Array = []
 var crime: Dictionary = {}
 var crime_wait := 2.0
@@ -229,6 +232,11 @@ func _process(dt: float) -> void:
 				get_viewport().get_texture().get_image().save_png("/tmp/qa/seq_f%d.png" % demo_frames)
 		elif demo_frames in [60, 180, 300, 420]:
 			get_viewport().get_texture().get_image().save_png("/tmp/qa/c4_f%d.png" % demo_frames)
+		if evt_shot != "" and demo_frames > 30:
+			evt_delay -= 1
+			if evt_delay <= 0:
+				get_viewport().get_texture().get_image().save_png("/tmp/qa/evt_%s.png" % evt_shot)
+				evt_shot = ""
 		if demo_frames >= demo_max:
 			bench_dts.sort()
 			var n := bench_dts.size()
@@ -378,6 +386,14 @@ func _update_camera(dt: float) -> void:
 	var tp := hero.global_position + Vector3(0, 1.6, 0)
 	rig.global_position = rig.global_position.lerp(tp, 1.0 - exp(-14.0 * dt))
 	manual_t -= dt
+	if cam_track > 0.0 and drone:
+		# QA framing: brief track of the drone after a yank so the proof shot shows it
+		cam_track -= dt
+		var to_d: Vector3 = drone.global_position - rig.global_position
+		var hd2 := Vector2(to_d.x, to_d.z).length()
+		yaw = lerp_angle(yaw, atan2(-to_d.x, -to_d.z), 1.0 - exp(-8.0 * dt))
+		pitch = lerp(pitch, clamp(atan2(to_d.y, hd2), -0.5, 0.6), 1.0 - exp(-8.0 * dt))
+		manual_t = max(manual_t, 0.2)
 	var hv := Vector2(hero.velocity.x, hero.velocity.z)
 	if manual_t <= 0.0 and hv.length() > 4.0 and hero.st != Hero.St.WALL and not (demo and (abs(hero.global_position.x) > city.H - 60 or abs(hero.global_position.z) > city.H - 60)):
 		var desired := atan2(-hv.x, -hv.y)
@@ -475,7 +491,7 @@ func _enc_start() -> void:
 		hud.toast("PURSUIT  ·  stay on the car to web it", Color(1.0, 0.72, 0.3))
 	elif crime.get("air", false):
 		# drone holds its rooftop for a beat, then hops; 3 web-yanks down it
-		enc = {"mode": "air", "t": 60.0, "yanks": 0, "wp": drone.global_position,
+		enc = {"mode": "air", "t": 90.0 if demo else 60.0, "yanks": 0, "wp": drone.global_position,
 			"pause": 4.0 if demo else 2.0, "recover": false, "bag_vy": 0.0, "yank_cd": 0.0}
 		if demo:
 			# QA: the first hop brings the drone to a low rooftop near the hero
@@ -530,6 +546,9 @@ func _enc_tick(dt: float) -> void:
 				bp2.y = max(bp2.y - enc.bag_vy * dt, 0.35)
 				bag.global_position = bp2
 				bag.rotation.y += dt * 3.0
+				if bag.global_position.y <= 0.36 and demo and evt_shot == "":
+					evt_shot = "bagdown"
+					evt_delay = 2
 			drone.global_position += Vector3(0, 12.0 * dt, 0)
 			if drone.global_position.y > 90.0:
 				drone.visible = false
@@ -571,12 +590,16 @@ func _enc_tick(dt: float) -> void:
 				enc.yanks += 1
 				enc.yank_cd = 1.2
 				synth.chime()
+				if demo:
+					evt_shot = "yank%d" % enc.yanks
+					evt_delay = 2
+					cam_track = 0.8   # QA camera: frame the drone for the yank shot
 				if enc.yanks >= 3:
 					enc.recover = true
 					hud.toast("DRONE DOWN  ·  grab the loot", Color(0.5, 1.0, 0.55))
 				else:
 					hud.toast("WEB YANK  ·  %d/3" % enc.yanks, Color(1.0, 0.72, 0.3))
-					enc.wp = _pick_rooftop(hp, 60.0, 200.0)
+					enc.wp = _pick_rooftop(hp, 20.0, 80.0) if demo else _pick_rooftop(hp, 60.0, 200.0)
 					enc.pause = 0.0
 			hud.obj_title.text = "// SKY SNATCH"
 			hud.obj_sub.text = "%ds  ·  YANKS %d/3  ·  %d m" % [int(enc.t), enc.yanks, int(d3)]
@@ -649,6 +672,8 @@ func _enc_end(win: bool) -> void:
 		crime_wait = 6.0
 	if demo and enc.get("mode", "") == "air":
 		demo_max = demo_frames + 30   # seq reel: end 30 frames after the air outcome
+		if win:
+			evt_shot = "clear"
 	crime = {}
 	enc = {}
 
@@ -779,6 +804,10 @@ func _spawn_crime() -> void:
 		bag = _bag_node()
 		add_child(bag)
 		bag.global_position = pos + Vector3(0, -1.1, 0)
+		if demo:
+			# QA visibility: the 1 m drone is unreadable at reel distance - scale it up (demo only)
+			drone.scale = Vector3.ONE * 2.2
+			bag.scale = Vector3.ONE * 1.6
 	var mk := MeshInstance3D.new()
 	mk.mesh = U.cyl(5.0, 1.0, 12)
 	mk.material_override = U.unshaded(Color(1.0, 0.2, 0.22))

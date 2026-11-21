@@ -82,9 +82,9 @@ function screenshot(args) {
   }
   if (!existsSync(GODOT)) fail('NO_GODOT', `engine missing at ${GODOT}`);
   mkdirSync(QA, { recursive: true });
-  for (const f of readdirSync(QA).filter(f => /^(c4|seq)_f\d+\.png$/.test(f))) run('rm', [join(QA, f)]);
-  const r = run('xvfb-run', ['-a', '-s', '-screen 0 960x540x24', GODOT,
-    '--rendering-driver', 'opengl3', '--resolution', '960x540', '--path', PROJ, '--', ...demoArgs],
+  for (const f of readdirSync(QA).filter(f => /^(c4|seq)_f\d+\.png$/.test(f) || /^evt_\w+\.png$/.test(f))) run('rm', [join(QA, f)]);
+  const r = run('xvfb-run', ['-a', '-s', seq > 0 ? '-screen 0 640x360x24' : '-screen 0 960x540x24', GODOT,
+    '--rendering-driver', 'opengl3', '--resolution', seq > 0 ? '640x360' : '960x540', '--path', PROJ, '--', ...demoArgs],
     { timeout: seq > 0 ? 420000 : 115000 });
   const errs = (r.stderr + r.stdout).split('\n').filter(l => /SCRIPT ERROR|Parse Error/.test(l));
   if (errs.length > 0) fail('SCRIPT_ERRORS', errs.slice(0, 3).join(' | '));
@@ -100,7 +100,17 @@ function screenshot(args) {
     });
     const digests = new Set(got.map(g => g.sha256));
     if (digests.size !== got.length) fail('FRAME_DUPLICATE', 'identical digests across seq frames - capture is not live');
-    return { ok: true, mode: 'seq', frames: got };
+    let events = [];
+    if (hasFlag(args, '--need-clear')) {
+      for (const e of ['yank1', 'yank2', 'yank3', 'bagdown', 'clear']) {
+        const p = join(QA, `evt_${e}.png`);
+        if (!existsSync(p)) fail('EVT_MISSING', `expected event frame ${p} - this reel did not cover a full clear`);
+        const bytes = statSync(p).size;
+        if (bytes < 30000) fail('FRAME_SUSPICIOUS', `${p} only ${bytes} bytes - likely a blank capture`);
+        events.push({ path: p, bytes, sha256: sha256(p) });
+      }
+    }
+    return { ok: true, mode: 'seq', frames: got, events };
   }
   const frames = [60, 180, 300, 420];
   const got = [];

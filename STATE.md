@@ -1,7 +1,7 @@
 # SKYTETHER (Godot) - STATE
 
 - **Repo/branch:** aeiouvcode/skytether, branch `godot` (main + Pages belong to the Three.js sibling - never touch).
-- **HEAD:** C6 (third encounter mode) local, unpushed. Remote still `e74b270` (C2) - pushes gated on the owner's batch go-live yes; browser-bridge token route retired, Main coordinates the sanctioned push route.
+- **HEAD:** C6b (full-clear proof) local, unpushed. Remote still `e74b270` (C2) - pushes gated on the owner's batch go-live yes; browser-bridge token route retired, Main coordinates the sanctioned push route.
 - **Staged locally:** C3/C3b - crime encounter loop (street crew chase w/ tag x3, car pursuit web-hold), soft car body-checks, diving pedestrians, pursuit pulse + win/lose stings + mute (M / SND button), XP + FPS in HUD, big start-prompt card, QA autopilot (approach/chase/foot-sprint), crew-flee redesign, district-toast cooldown.
 - **Live:** nothing. No Pages deploy of this build without explicit owner go.
 - **Gated:** GitHub push; any public deploy. Backup mirror: git bundle handed to Main at each checkpoint.
@@ -10,6 +10,7 @@
 - **Done (optimization cycle 1):** `bench` subcommand (asserted BENCH line: avg_fps/p50/p95/worst). Swing pump mechanic (reel-verified: full-clear banner + toasts + status in one frame). Kept wins: minimap 10 Hz, on-change strings, 0.85 3D scale, shadow 130. Honest null: no statistically real FPS delta on swiftshader (geometry/overhead-bound; MISTAKES #13).
 - **Done:** PERSISTENCE (XP/crimes/district syncs <-> localStorage, CSP-safe, no eval; save on clear+sync, restore on boot; end-to-end restore not yet camera-verified). WEB GAMEPLAY FRAME captured: 390x844 Chrome/swiftshader shot shows city + hero mid-swing + touch UI + HUD + SND button (long-standing gap closed).
 - **Done 2026-11-21 (C6):** third encounter mode SKY SNATCH - drone hauls loot between rooftops (city.buildings tops), winch dip window (5 m) on 2.5 s pauses, 3 web-yanks (5 m, 8 m in demo, 1.2 s cooldown) down it, bag drops for ground recovery, 60 s timer, +200 XP. Reel-proven (`screenshot --extra --air`, new CLI passthrough): encounter trigger, rooftop hops, dip, YANKS 1/3 on camera, 0 script errors. Yanks 2-3 + bag recovery exercised in code path only, not on camera. Bench unchanged (7.5/133.3/144.8 vs 7.5/133.3/143.8 baseline). Autopilot note: reel runs real-delta (~6-8 fps swiftshader), so 420 frames = ~60 s game time.
+- **Done 2026-11-21 (C6b):** full-clear proof closed per critic findings. Seq reel mode (`--seq N --max M`, 640x360 for wall-clock budget) + event-driven captures (`--need-clear` asserts evt_yank1/2/3, evt_bagdown, evt_clear; QA camera tracks the drone 0.8 s after each yank; drone/bag scaled up in demo only). Asserted reel covers all 3 yanks (drone in frame at 2 m on yank 2), bag on the street, CRIME STOPPED +200 XP. Demo-air tuning: 90 s timer, slower drone, near-hero hops and flees. Bench unchanged (7.5/133.3/143.7). MISTAKES #14 logged (proof overclaim + hardware-context sentence rule).
 - **Next:** geometry-side optimization, facade detail, persistence restore proof, real-device perf.
 
 ## Standing rules (owner, via Main)
