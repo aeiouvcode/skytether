@@ -43,6 +43,13 @@ void fragment() {
 		}
 		float h = hash(id);
 		vec3 wall = bcol * (0.9 + 0.12 * hash(vec2(id.y, seed)));
+		// brick coursing (masonry styles): close-range tone breakup, faded per-axis before it can shimmer
+		if (style != 3) {
+			float cy = y / 0.62;
+			float cfw = max(fwidth(cy), fwidth(u / 1.4));
+			float course = hash(vec2(floor(cy), floor(u / 1.4) + seed));
+			wall *= mix(0.94 + 0.12 * course, 1.0, smoothstep(0.05, 0.3, cfw));
+		}
 		float sky = clamp(y / 140.0, 0.0, 1.0);
 		vec3 glass = mix(vec3(0.13, 0.18, 0.25), vec3(0.50, 0.63, 0.76), 0.25 + 0.45 * h * h + 0.25 * sky);
 		if (style == 3) glass = mix(vec3(0.2, 0.3, 0.38), vec3(0.55, 0.7, 0.82), 0.3 + 0.4 * h * 0.5 + 0.3 * sky);
@@ -51,6 +58,12 @@ void fragment() {
 		float cover = (style == 3) ? 0.83 : 0.29;
 		win = mix(win, cover, smoothstep(0.25, 0.7, fw));
 		vec3 col = mix(wall, glass, win);
+		// window frame: darker reveal at the opening edge, masonry styles only
+		if (style != 3) {
+			float edge = min(min(f.x - 0.24, 0.76 - f.x), min(f.y - 0.24, 0.80 - f.y));
+			float frame = clamp(edge / 0.06, 0.0, 1.0);
+			col = mix(col * 0.6, col, mix(1.0, frame, win));
+		}
 		float rough = mix(0.88, 0.12, win);
 		float metal = mix(0.0, 0.25, win);
 		// floor ledge lines on masonry
@@ -67,6 +80,12 @@ void fragment() {
 			float band = step(4.0, y) * step(y, 4.9);
 			col = mix(bcol * 0.55, vec3(0.1, 0.12, 0.14), sf);
 			col = mix(col, vec3(0.16, 0.2, 0.22), band);
+			// awning with per-storefront colour variety
+			float awn = step(3.3, y) * step(y, 3.95);
+			float ah = hash(vec2(floor(u / 6.5), seed * 1.7));
+			vec3 acol = mix(vec3(0.5, 0.14, 0.12), vec3(0.12, 0.32, 0.36), step(0.5, ah));
+			if (ah > 0.8) { acol = vec3(0.55, 0.42, 0.15); }
+			col = mix(col, acol, awn * 0.9);
 			rough = mix(0.8, 0.15, sf);
 			metal = 0.0;
 		}
