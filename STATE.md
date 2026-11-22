@@ -1,7 +1,7 @@
 # SKYTETHER (Godot) - STATE
 
 - **Repo/branch:** aeiouvcode/skytether, branch `godot` (main + Pages belong to the Three.js sibling - never touch).
-- **HEAD:** C9 (sun-aligned blobs) local, unpushed. Remote still `e74b270` (C2) - pushes gated on the owner's batch go-live yes; browser-bridge token route retired, Main coordinates the sanctioned push route.
+- **HEAD:** C10 (baked street-level AO) local, unpushed. Remote still `e74b270` (C2) - pushes gated on the owner's batch go-live yes; browser-bridge token route retired, Main coordinates the sanctioned push route.
 - **Staged locally:** C3/C3b - crime encounter loop (street crew chase w/ tag x3, car pursuit web-hold), soft car body-checks, diving pedestrians, pursuit pulse + win/lose stings + mute (M / SND button), XP + FPS in HUD, big start-prompt card, QA autopilot (approach/chase/foot-sprint), crew-flee redesign, district-toast cooldown.
 - **Live:** nothing. No Pages deploy of this build without explicit owner go.
 - **Gated:** GitHub push; any public deploy. Backup mirror: git bundle handed to Main at each checkpoint.
@@ -14,7 +14,8 @@
 - **Done 2026-11-22 (C8):** instanced blob shadows (one unshaded multimesh, ~370 discs) under every car/van/ped - streets no longer float. New `--street` QA vantage pins a roadside camera; red-phase intersection queue is the reliable traffic capture. Proof frames: queue grounded by discs vs same spot clean after green. Bench flat (p50 133.3 -> 133.3, p95 143.7 -> 144.0).
 - **Done 2026-11-21 (C7):** facade detail (critic's top visual gap) - brick coursing (per-axis fwidth fade, masonry only), window frame reveals, storefront awnings with colour variety. Shader-only. Caught and fixed a grazing-angle speckle regression on camera. Bench unchanged (7.5/133.3/142.9). C6b re-score 8.4/~5.4.
 - **Done 2026-11-22 (C9):** blob discs now sun-aligned (basis from the DirectionalLight3D rotation, horizontal projection) instead of heading-aligned - reads as shadows, not decals; peds get a slight ellipse on the same axis. Proof: c8_vs_c9 composite on the deterministic red-phase queue + hero real-shadow direction match in-frame. Bench flat (p50 133.3, p95 144.0 -> 144.2/145.2). 0 script errors.
-- **Next:** C10 = street-level building self-shadowing / baked AO (critic #1 remaining), then ped closeup pass (closes C8 narrowed claim), then second facade style, grazing-angle motion clip, persistence restore proof, geometry optimization, real-device perf (parked).
+- **Done 2026-11-22 (C10):** baked street-level AO (gl_compatibility => SSAO/SSIL unavailable, Forward+-only). sidewalk.gdshader contact band (0.62 within 2.2 m of block-interior edges) on the slab multimesh + facade base gradient mix(0.72,1.0,clamp(y/8)) -> mix(0.55,1.0,smoothstep(0,6,y)). Bench flat (p50 133.3, p95 144.1). Critic held 8.8/~5.8: needs a C9/C10 same-camera pair (one building foot, full sidewalk width) to separate contact band from broad pavement darkening.
+- **Next:** C9/C10 AO pair from git history + ped closeup pass (closes C8 narrowed claim), then second facade style, grazing-angle motion clip, persistence restore proof, geometry optimization, real-device perf (parked).
 
 ## Standing rules (owner, via Main)
 - **Go-live gate:** nothing public (Pages / public File / store / release) without the owner's explicit yes relayed through Main. Midnight/staging windows = commits, staging, PRIVATE artifacts only.
