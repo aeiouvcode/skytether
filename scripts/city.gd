@@ -124,12 +124,12 @@ func _blocks() -> void:
 				var col: Color = palette[style]
 				col = col.lightened(rng.randf_range(-0.08, 0.08))
 				specs.append([Vector3(l.get_center().x, 0, l.get_center().y), Vector3(l.size.x, h, l.size.y), style, col])
-				buildings.append({"rect": l, "h": h, "district": d})
+				buildings.append({"rect": l, "h": h, "district": d, "style": style})
 				# setback crown on tall towers
 				if h > 60 and rng.randf() < 0.6:
 					var cs := Vector3(l.size.x * rng.randf_range(0.5, 0.75), rng.randf_range(8, 24), l.size.y * rng.randf_range(0.5, 0.75))
 					specs.append([Vector3(l.get_center().x, h, l.get_center().y), cs, style, col.darkened(0.05)])
-					buildings.append({"rect": Rect2(l.get_center() - Vector2(cs.x, cs.z) * 0.5, Vector2(cs.x, cs.z)), "h": h + cs.y, "district": d})
+					buildings.append({"rect": Rect2(l.get_center() - Vector2(cs.x, cs.z) * 0.5, Vector2(cs.x, cs.z)), "h": h + cs.y, "district": d, "style": style})
 				else:
 					roof_props.append([l, h, style])
 	# building multimesh

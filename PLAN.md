@@ -38,12 +38,17 @@ Result (2026-11-22): SHIPPED. `blob_basis` derived once per build from the sun r
 ## Canary C10 (2026-11-22): baked street-level AO - critic score-mover #2 after C8
 Problem: flatness now concentrates where buildings meet the ground; no contact darkening there. Renderer is gl_compatibility (web + swiftshader), so real SSAO/SSIL is Forward+-only and DEAD for this project - no prototype needed. Baked route: (1) sidewalk slab gets a shader with a darkened contact band along block-interior edges (buildings fill their lots to within ~1.5 m of block edges, so the band lands at building bases), (2) facade shader base gradient deepened and tightened.
 Pass-tests: street vantage zoom shows contact darkening at building bases vs before; bench within noise (draw count unchanged, shader-only).
+Result (2026-11-22): SHIPPED + critic PASS 8.9/~5.9. Corrected pair (v2) after the v1 pair was rejected as evidence (MISTAKES #15: worktree captures loaded the current build - control-skytether.mjs PROJ is hardcoded to ~/sky unless SKY_PROJ is set - and fixed rng seeds made the runs byte-identical). V2 self-verified before sending: different SHA256, diff 30385/192000 px in the foot band vs 99/211200 on the road control. Critic pixel check: sidewalk strip darkens 238/248/255 -> 115/123/136 at wall, 140/149/165 near curb = wall-to-curb gradient; road identical. Scope limits: does not prove building-scale occlusion, alleys, moving lights, or swinging-height appearance.
+
+## Canary C11 (2026-11-22): second facade style in one frame - proof-only
+Problem: facade variety claimed since C7 but never shown: two distinct facade styles in a single frame.
+Result: SHIPPED. New `--duo` QA vantage (pinned at (0,0.3,-120), heading N 000) frames the adjacent towers at z=-160: left style-2 masonry (irregular window sizes, horizontal coursing), right style-3 glass curtain (uniform per-floor bands, regular mullions), ~26 m standoff. `--probe` QA flag dumps per-building style/height for vantage picking. Fix on the way: duo had to join the autopilot pin branch or the hero sprinted off-map. Proof: c4_f300 full frame + same-frame crops duo_left_masonry/duo_right_glass. No perf-affecting change (QA flags + one dict field), no bench run.
 
 ## Critic score-movers after C8 (8.7/~5.7), ranked
 1. ~~Sun-aligned disc direction~~ DONE (C9, 2026-11-22): blob basis from sun rotation; reads as shadows not decals.
-2. Building self-shadowing or baked AO at street level - flatness now concentrates there.
-3. Ped closeup pass - closes the narrowed ped claim from C8.
-4. Second facade style in the same frame as the brick - prove the variety claim (queued since C7).
+2. ~~Building self-shadowing or baked AO at street level~~ DONE (C10, 2026-11-22): sidewalk contact band + facade base gradient; corrected C9/C10 pair PASSED (8.9/~5.9). Claim wording per critic: sidewalk-local base shading with a falloff toward the road (covers full visible sidewalk width, not only the contact line).
+3. ~~Ped closeup pass~~ DONE (2026-11-22): navy ped ellipse grounding confirmed, sun-consistent axis; C8 narrowed claim closed.
+4. ~~Second facade style in one frame~~ DONE (C11, 2026-11-22): `--duo` QA vantage faces the adjacent style-2 masonry and style-3 glass towers at z=-160 from the z=-120 road; same frame plus same-frame crops.
 5. Motion clip at grazing angles proving the fwidth fade (no shimmer in movement, not just stills).
 
 ## Process rules
