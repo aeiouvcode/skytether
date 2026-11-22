@@ -174,6 +174,10 @@ function loadreport(args) {
   // launches the game with --loadreport, which prints the restored save state and quits
   // before gameplay. Non-vacuous: asserts 0 script errors and a well-typed LOADREPORT line.
   const r = run(GODOT, ['--headless', '--path', PROJ, '--', '--loadreport'], { timeout: 60000 });
+  // C17: check actual child termination before trusting any output - a dying engine can
+  // still have printed a well-typed LOADREPORT line (critic reproduced this false pass).
+  if (r.status !== 0 || r.signal)
+    fail('ENGINE_EXIT', `loadreport engine did not exit cleanly: status=${r.status} signal=${r.signal}`);
   const text = r.stdout + r.stderr;
   const errs = text.split('\n').filter(l => /SCRIPT ERROR|Parse Error/.test(l));
   if (errs.length > 0) fail('SCRIPT_ERRORS', errs.slice(0, 3).join(' | '));

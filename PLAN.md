@@ -99,3 +99,23 @@ Critic's five bounded issues, fixed:
 4. _load validates types BEFORE conversion: counters accepted only as JSON numbers (TYPE_INT/TYPE_FLOAT; bool/string/container rejected, no coercion), then clamped; synced entries must be bool.
 5. _save: tmp-file write error and rename return code checked, failures push_warning and keep the previous save; comment softened (not power-loss-proof).
 Fixtures + logs: qa_fixtures/corrupt_{garbage,types,bools}.save + qa_loadtest.sh (each fixture through a fresh loadreport process; all restore safe defaults, 0 script errors, no coercion - raw log attached). Harness log: run A snapshot {xp 150, crimes 1, synced [true,false,false,false]}, fresh-process loadreport restored exactly that state - HARNESS PASS.
+
+## Canary C17 (2026-11-22): QA failure-detection fixes per C16 verdict - DONE
+Critic reproduced two false passes with a fake engine + isolated HOME; both now fail correctly:
+1. control-skytether.mjs loadreport never checked child termination - a fake engine printing a
+   well-typed LOADREPORT then exiting 17 still returned rc 0 / ok:true. Now asserts
+   r.status === 0 && !r.signal before parsing (ENGINE_EXIT). Verified: same fake engine now
+   returns rc 1, code ENGINE_EXIT. (bench/interact/screenshot have the same pattern; left as-is
+   this canary - screenshot seq kills its child deliberately, so a blanket status check there
+   needs per-flow design, noted as a known gap.)
+2. qa_loadtest.sh: save dir is mkdir -p'd + verified, each fixture install must cp successfully
+   AND byte-match the fixture (cmp), CLI rc==0 is asserted (was only printed), output goes to a
+   per-run mktemp dir. Verified negative: save path as a directory -> FAIL "installed bytes
+   differ" rc 1 (was: silent cp failure + PASS). Positive: 3 fixtures restore safe defaults, PASS.
+3. qa_persist.sh: snapshot + CLI outputs moved to a per-run mktemp dir bound across phases by a
+   pointer file (was global /tmp names = stale/cross-checkout evidence risk); phase b refuses a
+   missing run dir and a snapshot from a different checkout (manifest.proj); snapshot cp checked
+   (cp + cmp); phase A rejects a vacuous all-default snapshot and requires the --qa-sync0 marker
+   (synced[0] is true), so future runs cannot pass on empty coverage.
+Full harness re-run after hardening: phase a snapshot {xp 150, crimes 1, synced [true,false,false,false]}
+(non-vacuous check fired OK), phase b fresh-process loadreport restored exactly that state - HARNESS PASS.
