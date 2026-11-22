@@ -119,3 +119,17 @@ Critic reproduced two false passes with a fake engine + isolated HOME; both now 
    (synced[0] is true), so future runs cannot pass on empty coverage.
 Full harness re-run after hardening: phase a snapshot {xp 150, crimes 1, synced [true,false,false,false]}
 (non-vacuous check fired OK), phase b fresh-process loadreport restored exactly that state - HARNESS PASS.
+Claim-scope record (C17 verdict): (1) manifest.head is recorded but never compared - phase b rejects a different checkout PATH only, NOT a changed HEAD within the same checkout; RUNPTR is a single global pointer assuming serialized use. (2) Phase A's non-vacuous gate is satisfied by the synced[0] marker alone - all-zero xp/crimes snapshots can still pass; three-field coverage is demonstrated by the 150/1 log, not guaranteed by the harness. Bundle packaging: future bundles must include HEAD (refspecs) so a plain clone checks out godot without warning.
+
+## Canary C18 (2026-11-22): facade hierarchy I - masonry window discipline - DONE (score-mover #1, first slice)
+Critic direction: "Windows should read first as architecture, fine texture secondary"; canary = one matched native street closeup + one normal traversal view; preserve C12 distance stability; one change per canary, stop for review.
+Change (shaders/building.gdshader, masonry styles only; style 3 glass untouched):
+(a) restrained glass: lit windows from ~6% scatter (h>0.94) to ~1.4% floor-clustered (h>0.975 AND per-floor hash gate); tint range narrowed (0.35+0.3h^2+0.2sky vs 0.25+0.45h^2+0.25sky). This is the change that reads in the normal gameplay camera: facades go from Christmas-tree amber scatter to a calm uniform grid.
+(b) bay rhythm: every third window column suppressed (pier) via floor(cell.x)/3.0 fract gate at 0.5. First draft was a no-op (0.6667 threshold vs 2/3=0.66666..., and continuous cell.x instead of integer column) - caught in self-critique before capture.
+(c) spandrel band under each opening (wall*0.82), distance-faded via fwidth like the C12 coursing fix (anti-moire).
+(d) storefront pilasters at unit edges + rare recessed entrance bays (per-unit hash p=0.07; first draft picked one unit per face by index but faces shorter than 8 units would get none - caught in self-critique).
+Evidence: matched pairs (old vs new shader, same vantage, save deleted before each capture):
+- --foot closeup: 16,771/518,400 px differ >12 (3.2%); scene 15,227, hud_top 1,544 (live FPS text, environmental). Near building at this vantage is style-3 glass - unchanged BY DESIGN.
+- --street traversal: 15,588 px (3.0%); scene 15,490, minimap 98 (crime-marker position jitter between runs, not shader).
+Visual self-verification: lit-window scatter clearly reduced on traversal-view masonry (bronze + dark-brown mid-block facades read as uniform grids); trees/road/sidewalk/hero/car/sky byte-stable outside the >12 facade regions; style-3 tower identical by inspection. Bay rhythm/spandrels/pilasters are below the resolution of these two vantages - NOT claimed as visually proven here; they are small-amplitude structure for close masonry views.
+Bench (save deleted first; vs C14 baseline): primitives 1,060,078 vs 1,065,230 (-0.5% noise - shader-only, no geometry added); p50 133.3 vs 133.3 flat; p95 144.3 vs 144.7 (noise); calls 174 vs 178, objects 428 both (workload jitter, not attribution). No perf claim; headless swiftshader ~6-7.5 FPS environmental.

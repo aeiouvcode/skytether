@@ -40,6 +40,8 @@ void fragment() {
 			win = step(0.1, f.y) * step(f.x, 0.93);
 		} else {
 			win = step(0.24, f.x) * step(f.x, 0.76) * step(0.24, f.y) * step(f.y, 0.80);
+			// bay rhythm: openings grouped in pairs, a solid pier every third column
+			win *= step(fract(floor(cell.x) / 3.0), 0.5);
 		}
 		float h = hash(id);
 		vec3 wall = bcol * (0.9 + 0.12 * hash(vec2(id.y, seed)));
@@ -51,13 +53,21 @@ void fragment() {
 			wall *= mix(0.94 + 0.12 * course, 1.0, smoothstep(0.05, 0.3, cfw));
 		}
 		float sky = clamp(y / 140.0, 0.0, 1.0);
-		vec3 glass = mix(vec3(0.13, 0.18, 0.25), vec3(0.50, 0.63, 0.76), 0.25 + 0.45 * h * h + 0.25 * sky);
+		// restrained glass: narrow tint range; lit windows are rare and cluster per floor
+		vec3 glass = mix(vec3(0.13, 0.18, 0.25), vec3(0.50, 0.63, 0.76), 0.35 + 0.3 * h * h + 0.2 * sky);
 		if (style == 3) glass = mix(vec3(0.2, 0.3, 0.38), vec3(0.55, 0.7, 0.82), 0.3 + 0.4 * h * 0.5 + 0.3 * sky);
-		if (h > 0.94) glass = vec3(0.78, 0.7, 0.52);
+		if (h > 0.975 && hash(vec2(id.y, seed * 1.3)) > 0.45) glass = vec3(0.78, 0.7, 0.52);
 		float fw = max(fwidth(cell.x), fwidth(cell.y));
 		float cover = (style == 3) ? 0.83 : 0.29;
 		win = mix(win, cover, smoothstep(0.25, 0.7, fw));
 		vec3 col = mix(wall, glass, win);
+		// spandrel band under each opening - floor rhythm reads before texture (fades with distance like coursing)
+		if (style != 3) {
+			float cy2 = y / 0.62;
+			float det = smoothstep(0.05, 0.3, max(fwidth(cy2), fwidth(u / 1.4)));
+			float span = step(f.y, 0.24) * (1.0 - win) * (1.0 - det);
+			col = mix(col, wall * 0.82, span * 0.85);
+		}
 		// window frame: darker reveal at the opening edge, masonry styles only
 		if (style != 3) {
 			float edge = min(min(f.x - 0.24, 0.76 - f.x), min(f.y - 0.24, 0.80 - f.y));
@@ -74,18 +84,24 @@ void fragment() {
 		// cornice just under the roof
 		float cor = step(top - 1.2, y);
 		col = mix(col, wall * 0.75, cor);
-		// ground floor storefronts
+		// ground floor storefronts: pilasters between units, one recessed entrance bay per face
 		if (y < 5.0) {
+			float unit = floor(u / 6.5);
 			float sf = step(0.1, fract(u / 6.5)) * step(0.5, y) * step(y, 4.0);
 			float band = step(4.0, y) * step(y, 4.9);
 			col = mix(bcol * 0.55, vec3(0.1, 0.12, 0.14), sf);
 			col = mix(col, vec3(0.16, 0.2, 0.22), band);
+			float pil = step(fract(u / 6.5), 0.08) * step(0.5, y);
+			col = mix(col, bcol * 0.7, pil);
 			// awning with per-storefront colour variety
 			float awn = step(3.3, y) * step(y, 3.95);
-			float ah = hash(vec2(floor(u / 6.5), seed * 1.7));
+			float ah = hash(vec2(unit, seed * 1.7));
 			vec3 acol = mix(vec3(0.5, 0.14, 0.12), vec3(0.12, 0.32, 0.36), step(0.5, ah));
 			if (ah > 0.8) { acol = vec3(0.55, 0.42, 0.15); }
 			col = mix(col, acol, awn * 0.9);
+			// recessed entrance: rare per-unit hash picks entrance bays, deeper and darker, no awning
+			float entr = step(hash(vec2(unit, seed * 3.1)), 0.07) * step(0.4, y) * step(y, 3.3);
+			col = mix(col, vec3(0.07, 0.09, 0.11), entr);
 			rough = mix(0.8, 0.15, sf);
 			metal = 0.0;
 		}
