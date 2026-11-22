@@ -49,7 +49,11 @@ Result: SHIPPED. New `--duo` QA vantage (pinned at (0,0.3,-120), heading N 000) 
 2. ~~Building self-shadowing or baked AO at street level~~ DONE (C10, 2026-11-22): sidewalk contact band + facade base gradient; corrected C9/C10 pair PASSED (8.9/~5.9). Claim wording per critic: sidewalk-local base shading with a falloff toward the road (covers full visible sidewalk width, not only the contact line).
 3. ~~Ped closeup pass~~ DONE (2026-11-22): navy ped ellipse grounding confirmed, sun-consistent axis; C8 narrowed claim closed.
 4. ~~Second facade style in one frame~~ DONE (C11, 2026-11-22): `--duo` QA vantage faces the adjacent style-2 masonry and style-3 glass towers at z=-160 from the z=-120 road; same frame plus same-frame crops.
-5. Motion clip at grazing angles proving the fwidth fade (no shimmer in movement, not just stills).
+5. ~~Motion clip at grazing angles proving the fwidth fade~~ DONE (C12, 2026-11-22): 5-frame clip f80-f120, face-on -> grazing -> corner turn on one brick wall.
+
+## Canary C12 (2026-11-22): grazing-angle motion clip - proof-only
+Problem: C7's coursing fwidth fade was proven on stills only; shimmer is a motion defect.
+Result: SHIPPED. Dense seq capture (--seq 10 --max 220, 19 frames) on the scripted autopilot; segment f80-f120 tracks one brick wall from face-on through grazing to a corner turn. Delivered as c12_grazing_clip.gif (5 frames, 480x270, 2 fps) + full-res source frames. Self-check: coursing contrast decays smoothly along the receding wall in every frame; no frame-to-frame speckle flicker in the wall band on visual inspection; the dense yellow pattern in some windows is the static lit-interior texture, unchanged across frames. Fixed-crop pixel diffs are not a valid shimmer instrument here (camera motion dominates; sky/cloud baseline moves just as much), so stability evidence is the frame sequence itself. QA-only, no bench.
 
 ## Process rules
 - Browser only when strictly necessary (local/CLI/API first).
