@@ -76,5 +76,9 @@ Critic follow-up (screenshot-only not accepted): added qa_persist.sh harness (de
 2. Save robustness: native read dereferences FileAccess.open without null check after file_exists; writes non-atomic and ignore open failure; no schema/range validation beyond dict/array length. Happy path proven only. Small hardening commit queued before any APK/go-live, not now.
 3. Terminology: district syncing is the proximity/beacon path in _districts, NOT the crime encounter-win path; --qa-sync0 duplicates beacon-sync statements, Run A's crime stop exercises the crime save call. Web path preserved semantically, not literally line-identical (wording per critic). No browser rerun done (critic env lacks the Godot binary).
 
-## Canary C14 (2026-11-22+): geometry optimization
-Baseline (BENCH now emits draw_calls/objects/primitives via Performance monitors):
+## Canary C14 (2026-11-22): geometry optimization - tree canopy decimation - DONE
+Baseline (BENCH now emits draw_calls/objects/primitives via Performance monitors): 167-203 draw calls, 438 objects, 1,451,636 primitives, p50 133.3 / p95 144.8.
+Attribution: --geomprobe census found street trees dominate the scene: 909 street trees x 4 canopy blobs = 3636 sphere instances at 96 tris (U.sph 8x5) = 349k of 436k scene tris (80%), all shadow-casting. (Two _trees callsites shared a node name, so the street-tree MMs showed as auto-named - now disambiguated.)
+Change (one line): canopy sphere U.sph(1.0, 8, 5) -> U.sph(1.0, 6, 4), 96 -> 48 tris per blob, both _trees callsites.
+Result: scene tris 435,750 -> 295,062 (geomprobe, -32%); rendered primitives 1,451,636 -> 1,041,262 (-28%); draw calls flat 167; p50 133.3 -> 133.3, p95 144.8 -> 143.7 (within noise - swiftshader is CPU-bound; the win is raster/shadow load on real GPUs). Visual blast radius self-verified on same-vantage before/after frames: buildings 0/85500 px, road 0/100000 px (byte-identical), near-tree region 1416/19500 px (7.3%, expected canopy faceting), canopy still reads as stylized blobs.
+Gotcha logged: QA captures now RESTORE the persisted save (C13 backend) - HUD counters are no longer guaranteed fresh; delete ~/.local/share/godot/app_userdata/SKYTETHER/skytether.save before any capture whose claim involves HUD state.

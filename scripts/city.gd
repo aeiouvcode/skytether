@@ -135,6 +135,7 @@ func _blocks() -> void:
 	# building multimesh
 	var box := U.box(Vector3.ONE)
 	var inst := U.mm(box, specs.size(), true, true)
+	inst.name = "mm_buildings"
 	var sm := ShaderMaterial.new()
 	sm.shader = load("res://shaders/building.gdshader")
 	inst.material_override = sm
@@ -149,6 +150,7 @@ func _blocks() -> void:
 	add_child(inst)
 	# sidewalks
 	var slab := U.mm(U.box(Vector3.ONE), slabs.size(), false)
+	slab.name = "mm_slabs"
 	var slab_sm := ShaderMaterial.new()
 	slab_sm.shader = load("res://shaders/sidewalk.gdshader")
 	slab_sm.set_shader_parameter("pitch", P)
@@ -185,10 +187,12 @@ func _roof_props(list: Array) -> void:
 		parts.append([U.cyl(0.08, 2.0, 5), Transform3D(Basis(), Vector3(cos(ang) * 1.2, 1.0, sin(ang) * 1.2)), 1])
 	var tm := U.merge(parts, [wood, steel])
 	var ti := U.mm(tm, towers.size(), false)
+	ti.name = "mm_rooftanks"
 	for n in towers.size():
 		ti.multimesh.set_instance_transform(n, U.xf(towers[n]))
 	add_child(ti)
 	var ai := U.mm(U.box(Vector3(2.4, 1.4, 1.6)), acs.size(), false)
+	ai.name = "mm_acs"
 	ai.material_override = U.mat(Color(0.7, 0.71, 0.72), 0.5, 0.3)
 	for n in acs.size():
 		ai.multimesh.set_instance_transform(n, U.xf(acs[n] + Vector3(0, 0.7, 0), Vector3.ONE, rng.randf() * PI))
@@ -244,6 +248,7 @@ func _park() -> void:
 		[U.box(Vector3(0.5, 0.45, 0.08)), Transform3D(Basis(), Vector3(0, 0.22, 0.8)), 1],
 		[U.box(Vector3(0.5, 0.45, 0.08)), Transform3D(Basis(), Vector3(0, 0.22, -0.8)), 1]], [wood, iron])
 	var bi := U.mm(bm, benches.size(), false)
+	bi.name = "mm_benches"
 	for n in benches.size():
 		bi.multimesh.set_instance_transform(n, U.xf(benches[n]))
 	add_child(bi)
@@ -253,6 +258,7 @@ var _tree_palette := [Color(0.88, 0.47, 0.1), Color(0.92, 0.72, 0.16), Color(0.7
 
 func _trees(points: Array, scale_mul := 1.0) -> void:
 	var trunks := U.mm(U.cyl(0.2, 1.0, 6, 0.14), points.size(), false)
+	trunks.name = "mm_trunks"
 	trunks.material_override = U.mat(Color(0.28, 0.2, 0.14), 0.95)
 	var blobs: Array = []
 	for n in points.size():
@@ -264,7 +270,8 @@ func _trees(points: Array, scale_mul := 1.0) -> void:
 			var o := Vector3(rng.randf_range(-1.1, 1.1), rng.randf_range(3.6, 5.6), rng.randf_range(-1.1, 1.1)) * s
 			blobs.append([p + o, rng.randf_range(1.3, 2.1) * s, col.lightened(rng.randf_range(-0.12, 0.1))])
 	add_child(trunks)
-	var fi := U.mm(U.sph(1.0, 8, 5), blobs.size(), true)
+	var fi := U.mm(U.sph(1.0, 6, 4), blobs.size(), true)
+	fi.name = "mm_foliage"
 	fi.material_override = U.vmat(0.95)
 	for n in blobs.size():
 		var b: Array = blobs[n]
@@ -303,6 +310,7 @@ func _street_trees_and_props() -> void:
 		[U.box(Vector3(0.12, 0.12, 5.5)), Transform3D(Basis(), Vector3(0, 5.8, -2.7)), 0],
 		[U.box(Vector3(0.4, 1.1, 0.35)), Transform3D(Basis(), Vector3(0, 5.2, -4.8)), 1]], [dark, amber])
 	var li := U.mm(pole, lamps.size(), false)
+	li.name = "mm_lamps"
 	for n in lamps.size():
 		li.multimesh.set_instance_transform(n, U.xf(lamps[n], Vector3.ONE, 0.0 if n % 2 == 0 else PI))
 	add_child(li)
@@ -317,6 +325,7 @@ func _skyline() -> void:
 		p.x = clamp(p.x, -H - 600, H + 600)
 		list.append([Vector3(p.x, 0, p.y), Vector3(rng.randf_range(20, 45), rng.randf_range(30, 170), rng.randf_range(20, 45))])
 	var inst := U.mm(U.box(Vector3.ONE), list.size(), true, true)
+	inst.name = "mm_beaconlist"
 	var sm := ShaderMaterial.new()
 	sm.shader = load("res://shaders/building.gdshader")
 	inst.material_override = sm
@@ -387,6 +396,7 @@ func _map() -> void:
 	roads.position.y = -99.5
 	add_child(roads)
 	var blocks := U.mm(U.box(Vector3.ONE), N * N, true)
+	blocks.name = "mm_mapblocks"
 	blocks.material_override = U.vmat(1.0)
 	blocks.material_override.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	blocks.layers = MAP_LAYER

@@ -92,6 +92,42 @@ func _ready() -> void:
 			print("PROBE x=", snappedf(r.get_center().x, 0.1), " z=", snappedf(r.get_center().y, 0.1), " d=", b["district"], " style=", b.get("style", -1), " h=", b["h"], " w=", snappedf(r.size.x, 0.1))
 		get_tree().quit()
 		return
+	if "--geomprobe" in args:
+		# QA-only: per-mesh triangle census (multimesh instances multiplied) for geometry optimization targeting
+		var rows: Array = []
+		var total := 0
+		for node in find_children("*", "MultiMeshInstance3D", true, false):
+			var mmi: MultiMeshInstance3D = node
+			if mmi.multimesh == null or mmi.multimesh.mesh == null:
+				continue
+			var m := mmi.multimesh.mesh
+			var tris := 0
+			for s in m.get_surface_count():
+				var idx = m.surface_get_arrays(s)[Mesh.ARRAY_INDEX]
+				var vc: int = m.surface_get_arrays(s)[Mesh.ARRAY_VERTEX].size()
+				tris += (idx.size() if idx != null else vc) / 3
+			var inst := mmi.multimesh.instance_count
+			total += tris * inst
+			rows.append([tris * inst, "MM %s parent=%s mesh=%s tris=%d x%d total=%d shadow=%d first=%s" % [mmi.name, mmi.get_parent().name, mmi.multimesh.mesh.get_class(), tris, inst, tris * inst, mmi.cast_shadow, str(mmi.multimesh.get_instance_transform(0).origin)]])
+		for node in find_children("*", "MeshInstance3D", true, false):
+			var mi: MeshInstance3D = node
+			if mi.mesh == null:
+				continue
+			var tris := 0
+			for s in mi.mesh.get_surface_count():
+				var idx = mi.mesh.surface_get_arrays(s)[Mesh.ARRAY_INDEX]
+				var vc: int = mi.mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX].size()
+				tris += (idx.size() if idx != null else vc) / 3
+			total += tris
+			if tris >= 100:
+				rows.append([tris, "MESH %s tris=%d shadow=%d" % [mi.name, tris, mi.cast_shadow]])
+		rows.sort()
+		rows.reverse()
+		print("GEOM TOTAL ", total)
+		for r in rows:
+			print("GEOM ", r[1])
+		get_tree().quit()
+		return
 	traffic = Traffic.new()
 	add_child(traffic)
 	traffic.build(city, 110 if touch_mode else 150, 150 if touch_mode else 220)

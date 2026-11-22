@@ -54,7 +54,9 @@ func build(c: City, n_cars := 150, n_peds := 220) -> void:
 		if kind == 1:
 			nv += 1
 	car_mm = U.mm(car_mesh, n_cars - nv, true)
+	car_mm.name = "mm_cars"
 	van_mm = U.mm(van_mesh, nv, true)
+	van_mm.name = "mm_vans"
 	var ci := 0
 	var vi := 0
 	for e in cars:
@@ -75,6 +77,7 @@ func build(c: City, n_cars := 150, n_peds := 220) -> void:
 		[U.caps(0.22, 1.35), Transform3D(Basis(), Vector3(0, 0.72, 0)), 0],
 		[U.sph(0.13, 8, 5), Transform3D(Basis(), Vector3(0, 1.55, 0)), 1]], [cloth, skin])
 	ped_mm = U.mm(ped_mesh, n_peds, true)
+	ped_mm.name = "mm_peds"
 	var cloth_cols := [Color(0.15, 0.18, 0.25), Color(0.5, 0.2, 0.15), Color(0.8, 0.78, 0.7), Color(0.25, 0.35, 0.3),
 		Color(0.1, 0.1, 0.1), Color(0.6, 0.45, 0.25), Color(0.3, 0.3, 0.55)]
 	for n in n_peds:
@@ -89,6 +92,7 @@ func build(c: City, n_cars := 150, n_peds := 220) -> void:
 	ped_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# blob shadows: one instanced disc grounds every car/van/ped regardless of sun shadow range
 	blob_mm = U.mm(U.cyl(1.0, 0.02, 14), cars.size() + peds.size(), false)
+	blob_mm.name = "mm_blobs"
 	blob_mm.material_override = U.unshaded(Color(0.02, 0.02, 0.03, 0.34), true)
 	blob_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for i in cars.size():
