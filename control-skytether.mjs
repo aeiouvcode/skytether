@@ -170,6 +170,22 @@ function bench(args) {
   return { ok: true, renderer: 'opengl3-swiftshader-xvfb-960x540', relative_only: true, ...stats };
 }
 
+function loadreport(args) {
+  // launches the game with --loadreport, which prints the restored save state and quits
+  // before gameplay. Non-vacuous: asserts 0 script errors and a well-typed LOADREPORT line.
+  const r = run(GODOT, ['--headless', '--path', PROJ, '--', '--loadreport'], { timeout: 60000 });
+  const text = r.stdout + r.stderr;
+  const errs = text.split('\n').filter(l => /SCRIPT ERROR|Parse Error/.test(l));
+  if (errs.length > 0) fail('SCRIPT_ERRORS', errs.slice(0, 3).join(' | '));
+  const line = text.split('\n').find(l => l.startsWith('LOADREPORT '));
+  if (!line) fail('NO_LOADREPORT', 'game produced no LOADREPORT line - run died early or instrumentation missing');
+  const st = JSON.parse(line.slice(11));
+  if (!(Number.isInteger(st.xp) && st.xp >= 0) || !(Number.isInteger(st.crimes) && st.crimes >= 0)
+      || !(Array.isArray(st.synced) && st.synced.length === 4 && st.synced.every(x => typeof x === 'boolean')))
+    fail('VACUOUS_LOADREPORT', 'implausible state: ' + line);
+  return { ok: true, state: st };
+}
+
 function interact(args) {
   const frames = parseInt(argVal(args, '--frames', '60'), 10);
   if (hasFlag(args, '--dry-run')) {
@@ -186,13 +202,14 @@ const argv = process.argv.slice(2);
 const cmd = argv[0];
 try {
   if (!cmd || cmd === 'help' || cmd === '--help') {
-    out({ ok: true, subcommands: ['doctor', 'snapshot [--no-remote]', 'screenshot [--extra --air] [--seq N --max M] [--dry-run]', 'wait-settle --url U | --file F [--timeout S]', 'interact [--frames N] [--dry-run]', 'bench'] });
+    out({ ok: true, subcommands: ['doctor', 'snapshot [--no-remote]', 'screenshot [--extra --air] [--seq N --max M] [--dry-run]', 'wait-settle --url U | --file F [--timeout S]', 'interact [--frames N] [--dry-run]', 'bench', 'loadreport'] });
   } else if (cmd === 'doctor') out(doctor());
   else if (cmd === 'snapshot') out(snapshot(argv.slice(1)));
   else if (cmd === 'screenshot') out(screenshot(argv.slice(1)));
   else if (cmd === 'wait-settle') out(waitSettle(argv.slice(1)));
   else if (cmd === 'interact') out(interact(argv.slice(1)));
   else if (cmd === 'bench') out(bench(argv.slice(1)));
+  else if (cmd === 'loadreport') out(loadreport(argv.slice(1)));
   else fail('UNKNOWN_COMMAND', `no such subcommand: ${cmd}`);
 } catch (e) {
   // CLI boundary handler: the single sanctioned catch. Typed errors keep their code.

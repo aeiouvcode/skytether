@@ -172,6 +172,11 @@ func _ready() -> void:
 			if b.district == 0:
 				b.node.get_node("Beam").visible = false
 		_save()
+	if "--loadreport" in args:
+		# QA-only: print the state _load restored and quit before any gameplay - deterministic restore probe
+		print("LOADREPORT " + JSON.stringify({"xp": xp, "crimes": crimes_stopped, "synced": synced}))
+		get_tree().quit()
+		return
 	_resized()
 
 func _resized() -> void:
@@ -508,13 +513,18 @@ func _save() -> void:
 			return
 		ls.setItem("skytether_save", data)
 	else:
-		# atomic-ish write: temp file + rename, so a crash mid-write never leaves a truncated save
+		# temp file + rename: a crash mid-write leaves the previous save intact (not power-loss-proof)
 		var f := FileAccess.open("user://skytether.save.tmp", FileAccess.WRITE)
 		if f == null:
+			push_warning("save: cannot open tmp file for writing")
 			return
 		f.store_string(data)
 		f.close()
-		DirAccess.rename_absolute("user://skytether.save.tmp", "user://skytether.save")
+		if f.get_error() != OK:
+			push_warning("save: write error, previous save kept")
+			return
+		if DirAccess.rename_absolute("user://skytether.save.tmp", "user://skytether.save") != OK:
+			push_warning("save: rename failed, previous save kept")
 
 func _load() -> void:
 	var raw := ""
@@ -536,9 +546,14 @@ func _load() -> void:
 	var data = JSON.parse_string(str(raw))
 	if typeof(data) != TYPE_DICTIONARY:
 		return
-	# schema/range validation: counters are non-negative ints within sane bounds; anything else is ignored
-	xp = clampi(int(data.get("xp", 0)), 0, 9999999)
-	crimes_stopped = clampi(int(data.get("crimes", 0)), 0, 999999)
+	# schema validation BEFORE conversion: counters must be JSON numbers (bool/string/container rejected,
+	# no coercion), then clamped to sane bounds; anything else leaves the default
+	var xv = data.get("xp", 0)
+	var cv = data.get("crimes", 0)
+	if typeof(xv) == TYPE_INT or typeof(xv) == TYPE_FLOAT:
+		xp = clampi(int(xv), 0, 9999999)
+	if typeof(cv) == TYPE_INT or typeof(cv) == TYPE_FLOAT:
+		crimes_stopped = clampi(int(cv), 0, 999999)
 	var sv = data.get("synced", [])
 	if typeof(sv) == TYPE_ARRAY and sv.size() == 4:
 		for d in 4:
