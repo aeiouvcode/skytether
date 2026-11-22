@@ -149,7 +149,11 @@ func _blocks() -> void:
 	add_child(inst)
 	# sidewalks
 	var slab := U.mm(U.box(Vector3.ONE), slabs.size(), false)
-	slab.material_override = U.mat(Color(0.6, 0.6, 0.58), 0.9)
+	var slab_sm := ShaderMaterial.new()
+	slab_sm.shader = load("res://shaders/sidewalk.gdshader")
+	slab_sm.set_shader_parameter("pitch", P)
+	slab_sm.set_shader_parameter("half_extent", H)
+	slab.material_override = slab_sm
 	for n in slabs.size():
 		var r: Rect2 = slabs[n]
 		var c := r.get_center()

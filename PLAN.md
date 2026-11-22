@@ -35,6 +35,10 @@ Problem: C8 blobs elongated along vehicle heading, so they read as decals, not s
 Pass-tests: before/after composite on the same deterministic queue frame shows discs re-oriented off the body axis; blob direction matches the hero's real directional shadow in the same frame; bench within noise.
 Result (2026-11-22): SHIPPED. `blob_basis` derived once per build from the sun rotation (runtime Basis, no hand-derived azimuth). Proof: c8_vs_c9 composite (same red-phase queue, deterministic spawn) - C8 patch hugs the car body, C9 patch re-oriented off-axis; direction consistent with the hero's real sun shadow in the same frame (zq_hero_f60). Tilt is ~30 deg off the avenue axis on avenue-aligned cars; larger on cross-street headings. Bench: p50 133.3 -> 133.3 ms, p95 144.0 -> 145.2/144.2 ms across two runs - within noise; 0 script errors.
 
+## Canary C10 (2026-11-22): baked street-level AO - critic score-mover #2 after C8
+Problem: flatness now concentrates where buildings meet the ground; no contact darkening there. Renderer is gl_compatibility (web + swiftshader), so real SSAO/SSIL is Forward+-only and DEAD for this project - no prototype needed. Baked route: (1) sidewalk slab gets a shader with a darkened contact band along block-interior edges (buildings fill their lots to within ~1.5 m of block edges, so the band lands at building bases), (2) facade shader base gradient deepened and tightened.
+Pass-tests: street vantage zoom shows contact darkening at building bases vs before; bench within noise (draw count unchanged, shader-only).
+
 ## Critic score-movers after C8 (8.7/~5.7), ranked
 1. ~~Sun-aligned disc direction~~ DONE (C9, 2026-11-22): blob basis from sun rotation; reads as shadows not decals.
 2. Building self-shadowing or baked AO at street level - flatness now concentrates there.

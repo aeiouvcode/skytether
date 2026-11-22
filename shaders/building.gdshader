@@ -89,7 +89,8 @@ void fragment() {
 			rough = mix(0.8, 0.15, sf);
 			metal = 0.0;
 		}
-		col *= mix(0.72, 1.0, clamp(y / 8.0, 0.0, 1.0));
+		// baked base AO: darker, tighter contact gradient at street level
+		col *= mix(0.55, 1.0, smoothstep(0.0, 6.0, y));
 		ALBEDO = pow(col, vec3(2.2));
 		ROUGHNESS = rough;
 		METALLIC = metal;
