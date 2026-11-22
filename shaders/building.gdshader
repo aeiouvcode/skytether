@@ -64,6 +64,12 @@ void fragment() {
 		float cover = (style == 3) ? 0.83 : 0.194;
 		win = mix(win, cover, smoothstep(0.25, 0.7, fw));
 		vec3 col = mix(wall, glass, win);
+		// window interior structure (masonry): mullion + transom turn flat tint into panes, fwidth-faded like coursing
+		if (style != 3) {
+			float mfw = smoothstep(0.05, 0.3, max(fwidth(cell.x), fwidth(cell.y)));
+			float pane = max(1.0 - smoothstep(0.015, 0.04, abs(f.x - 0.5)), 1.0 - smoothstep(0.015, 0.04, abs(f.y - 0.55)));
+			col = mix(col, col * 0.5, pane * win * (1.0 - mfw));
+		}
 		// spandrel band under each opening - floor rhythm reads before texture (fades with distance like coursing)
 		if (style != 3) {
 			float cy2 = y / 0.62;
@@ -103,9 +109,19 @@ void fragment() {
 			vec3 acol = mix(vec3(0.5, 0.14, 0.12), vec3(0.12, 0.32, 0.36), step(0.5, ah));
 			if (ah > 0.8) { acol = vec3(0.55, 0.42, 0.15); }
 			col = mix(col, acol, awn * 0.9);
-			// recessed entrance: rare per-unit hash picks entrance bays, deeper and darker, no awning
+			// recessed entrance: rare per-unit hash picks entrance bays; reads as a glazed double door
+			// with lintel + jamb shading - shading-only depth suggestion, no geometry
 			float entr = step(hash(vec2(unit, seed * 3.1)), 0.07) * step(0.4, y) * step(y, 3.3) * sguard;
-			col = mix(col, vec3(0.07, 0.09, 0.11), entr);
+			if (entr > 0.5) {
+				float fu2 = fract(u / 6.5);
+				vec3 door = mix(vec3(0.16, 0.2, 0.24), vec3(0.10, 0.12, 0.15), smoothstep(0.5, 3.0, y));
+				col = mix(col, door, 1.0);
+				float split = 1.0 - smoothstep(0.008, 0.02, abs(fu2 - 0.55));
+				col = mix(col, vec3(0.05, 0.06, 0.07), split);
+				col *= 1.0 - 0.55 * smoothstep(2.6, 3.25, y);   // lintel shadow
+				float jamb = max(smoothstep(0.16, 0.10, fu2), smoothstep(0.94, 1.0, fu2));
+				col *= 1.0 - 0.4 * jamb;
+			}
 			rough = mix(0.8, 0.15, sf);
 			metal = 0.0;
 		}

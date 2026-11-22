@@ -157,8 +157,9 @@ function waitSettle(args) {
 function bench(args) {
   // fixed 480-frame demo run; parses the game's BENCH line. Non-vacuous: asserts
   // the line exists and fps is a positive number, so a dead run cannot "pass".
+  const maxf = parseInt(argVal(args, '--max', '480'), 10);   // default = game default, protocol unchanged
   const r = run('xvfb-run', ['-a', '-s', '-screen 0 960x540x24', GODOT,
-    '--rendering-driver', 'opengl3', '--resolution', '960x540', '--path', PROJ, '--', '--demo'],
+    '--rendering-driver', 'opengl3', '--resolution', '960x540', '--path', PROJ, '--', '--demo', `--demo-max=${maxf}`],
     { timeout: 115000 });
   const text = r.stdout + r.stderr;
   const errs = text.split('\n').filter(l => /SCRIPT ERROR|Parse Error/.test(l));
