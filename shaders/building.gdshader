@@ -56,9 +56,12 @@ void fragment() {
 		// restrained glass: narrow tint range; lit windows are rare and cluster per floor
 		vec3 glass = mix(vec3(0.13, 0.18, 0.25), vec3(0.50, 0.63, 0.76), 0.35 + 0.3 * h * h + 0.2 * sky);
 		if (style == 3) glass = mix(vec3(0.2, 0.3, 0.38), vec3(0.55, 0.7, 0.82), 0.3 + 0.4 * h * 0.5 + 0.3 * sky);
-		if (h > 0.975 && hash(vec2(id.y, seed * 1.3)) > 0.45) glass = vec3(0.78, 0.7, 0.52);
+		// lit windows: style 3 keeps the original scatter; masonry is rare + floor-clustered (C18)
+		if (style == 3) { if (h > 0.94) glass = vec3(0.78, 0.7, 0.52); }
+		else if (h > 0.975 && hash(vec2(id.y, seed * 1.3)) > 0.45) glass = vec3(0.78, 0.7, 0.52);
 		float fw = max(fwidth(cell.x), fwidth(cell.y));
-		float cover = (style == 3) ? 0.83 : 0.29;
+		// masonry cover target = new paired-bay occupancy (~0.194), not the old full-grid 0.29 (C19)
+		float cover = (style == 3) ? 0.83 : 0.194;
 		win = mix(win, cover, smoothstep(0.25, 0.7, fw));
 		vec3 col = mix(wall, glass, win);
 		// spandrel band under each opening - floor rhythm reads before texture (fades with distance like coursing)
@@ -91,7 +94,8 @@ void fragment() {
 			float band = step(4.0, y) * step(y, 4.9);
 			col = mix(bcol * 0.55, vec3(0.1, 0.12, 0.14), sf);
 			col = mix(col, vec3(0.16, 0.2, 0.22), band);
-			float pil = step(fract(u / 6.5), 0.08) * step(0.5, y);
+			float sguard = (style == 3) ? 0.0 : 1.0;
+			float pil = step(fract(u / 6.5), 0.08) * step(0.5, y) * sguard;
 			col = mix(col, bcol * 0.7, pil);
 			// awning with per-storefront colour variety
 			float awn = step(3.3, y) * step(y, 3.95);
@@ -100,7 +104,7 @@ void fragment() {
 			if (ah > 0.8) { acol = vec3(0.55, 0.42, 0.15); }
 			col = mix(col, acol, awn * 0.9);
 			// recessed entrance: rare per-unit hash picks entrance bays, deeper and darker, no awning
-			float entr = step(hash(vec2(unit, seed * 3.1)), 0.07) * step(0.4, y) * step(y, 3.3);
+			float entr = step(hash(vec2(unit, seed * 3.1)), 0.07) * step(0.4, y) * step(y, 3.3) * sguard;
 			col = mix(col, vec3(0.07, 0.09, 0.11), entr);
 			rough = mix(0.8, 0.15, sf);
 			metal = 0.0;
