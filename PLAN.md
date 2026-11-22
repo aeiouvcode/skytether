@@ -30,10 +30,17 @@ Problem: sun shadows only reach 130 m and peds cast none - streets read flat-lit
 Pass-tests: reel frame shows blobs grounding traffic/peds; bench within noise.
 Result (2026-11-22): SHIPPED. One unshaded transparent multimesh (blob_mm, ~370 discs, cast_shadow OFF) updated in the existing car/ped transform loops; cars/vans elongated along heading (1.0-1.15 x 2.2-2.5), peds circular (0.5), y=0.06 road / sidewalk+0.02. New QA vantage `--street` pins a roadside camera so traffic actually reads on reel frames (mid-block was too sparse; red-phase queue at an intersection is the reliable capture). Proof: zoom_f60_queue (red car + white van grounded by discs) vs zoom_f180_queue (same spot after the queue cleared, clean asphalt). Ped blobs share the same multimesh path; no close ped pass landed in the final reels, so ped proof is not claimed on camera this pass. Bench: p50 133.3 -> 133.3 ms, p95 143.7 -> 144.0 ms - within noise, zero script errors.
 
-## Critic score-movers after C7 (8.6/~5.6), ranked
-1. Second facade style in the same frame as the brick - prove the variety claim (awning variety only partially proven: one awning in frame).
-2. ~~SHADOWING STEP~~ DONE (C8, 2026-11-22): instanced blob shadows under all traffic; intersection-queue proof frames; bench flat. Remaining lighting headroom: directional shadow reach beyond 130 m.
-3. Motion clip at grazing angles proving the fwidth fade (no shimmer in movement, not just stills).
+## Canary C9 (2026-11-22): sun-aligned blob direction - critic score-mover #1 after C8 (8.7/~5.7)
+Problem: C8 blobs elongated along vehicle heading, so they read as decals, not shadows. Move: compute one shared blob basis from the DirectionalLight3D rotation (euler -48/-32, same as main.gd) projected horizontal, and apply it to every disc instead of the heading basis; peds get a slight ellipse (0.42 x 0.62) along the same axis.
+Pass-tests: before/after composite on the same deterministic queue frame shows discs re-oriented off the body axis; blob direction matches the hero's real directional shadow in the same frame; bench within noise.
+Result (2026-11-22): SHIPPED. `blob_basis` derived once per build from the sun rotation (runtime Basis, no hand-derived azimuth). Proof: c8_vs_c9 composite (same red-phase queue, deterministic spawn) - C8 patch hugs the car body, C9 patch re-oriented off-axis; direction consistent with the hero's real sun shadow in the same frame (zq_hero_f60). Tilt is ~30 deg off the avenue axis on avenue-aligned cars; larger on cross-street headings. Bench: p50 133.3 -> 133.3 ms, p95 144.0 -> 145.2/144.2 ms across two runs - within noise; 0 script errors.
+
+## Critic score-movers after C8 (8.7/~5.7), ranked
+1. ~~Sun-aligned disc direction~~ DONE (C9, 2026-11-22): blob basis from sun rotation; reads as shadows not decals.
+2. Building self-shadowing or baked AO at street level - flatness now concentrates there.
+3. Ped closeup pass - closes the narrowed ped claim from C8.
+4. Second facade style in the same frame as the brick - prove the variety claim (queued since C7).
+5. Motion clip at grazing angles proving the fwidth fade (no shimmer in movement, not just stills).
 
 ## Process rules
 - Browser only when strictly necessary (local/CLI/API first).

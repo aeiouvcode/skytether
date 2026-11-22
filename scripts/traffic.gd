@@ -9,6 +9,7 @@ var car_mm: MultiMeshInstance3D
 var van_mm: MultiMeshInstance3D
 var ped_mm: MultiMeshInstance3D
 var blob_mm: MultiMeshInstance3D
+var blob_basis := Basis.IDENTITY   # sun-aligned: one shared orientation so discs read as cast shadows, not decals
 var rng := RandomNumberGenerator.new()
 var t := 0.0
 var hero_pos := Vector3(1e9, 0, 1e9)   # set by main each frame
@@ -92,6 +93,9 @@ func build(c: City, n_cars := 150, n_peds := 220) -> void:
 	blob_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for i in cars.size():
 		cars[i]["blob"] = i
+	# sun direction must match main.gd's DirectionalLight3D (rotation -48, -32): elongate along the light's horizontal travel
+	var sun_z: Vector3 = -Basis.from_euler(Vector3(deg_to_rad(-48.0), deg_to_rad(-32.0), 0.0)).z
+	blob_basis = Basis.looking_at(Vector3(sun_z.x, 0.0, sun_z.z).normalized(), Vector3.UP)
 	add_child(blob_mm)
 
 func lane_pos(lane: Array, s: float, off: float) -> Vector3:
@@ -133,8 +137,7 @@ func _process(dt: float) -> void:
 			car_mm.multimesh.set_instance_transform(e.idx, xf)
 		else:
 			van_mm.multimesh.set_instance_transform(e.idx, xf)
-		var bb := Basis.looking_at(fwd, Vector3.UP).scaled(Vector3(1.15, 1.0, 2.5) if e.kind == 1 else Vector3(1.0, 1.0, 2.2))
-		blob_mm.multimesh.set_instance_transform(e.blob, Transform3D(bb, Vector3(pos.x, 0.06, pos.z)))
+		blob_mm.multimesh.set_instance_transform(e.blob, Transform3D(blob_basis * Basis.from_scale(Vector3(1.15, 1.0, 2.5) if e.kind == 1 else Vector3(1.0, 1.0, 2.2)), Vector3(pos.x, 0.06, pos.z)))
 	for n in peds.size():
 		var p: Dictionary = peds[n]
 		p.s += p.v * dt
@@ -165,4 +168,4 @@ func _process(dt: float) -> void:
 		var dir: float = sign(p.v)
 		var fwd := Vector3(dir, 0, 0) if p.lane[0] == 0 else Vector3(0, 0, dir)
 		ped_mm.multimesh.set_instance_transform(n, Transform3D(Basis.looking_at(fwd, Vector3.UP), pos))
-		blob_mm.multimesh.set_instance_transform(cars.size() + n, Transform3D(Basis.from_scale(Vector3(0.5, 1.0, 0.5)), Vector3(pos.x, pos.y + 0.02, pos.z)))
+		blob_mm.multimesh.set_instance_transform(cars.size() + n, Transform3D(blob_basis * Basis.from_scale(Vector3(0.42, 1.0, 0.62)), Vector3(pos.x, pos.y + 0.02, pos.z)))
