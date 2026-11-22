@@ -403,7 +403,7 @@ func _update_camera(dt: float) -> void:
 		pitch = -0.10
 		if demo_foot:
 			# QA vantage: face the building foot across the sidewalk, full pavement width in frame
-			yaw = 1.6
+			yaw = -1.5708
 			pitch = -0.16
 		rig.rotation = Vector3(pitch, yaw, 0)
 		arm.spring_length = 7.5
