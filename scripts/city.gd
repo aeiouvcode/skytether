@@ -256,9 +256,9 @@ func _park() -> void:
 var _tree_palette := [Color(0.88, 0.47, 0.1), Color(0.92, 0.72, 0.16), Color(0.72, 0.22, 0.08),
 	Color(0.46, 0.56, 0.16), Color(0.95, 0.58, 0.14), Color(0.8, 0.35, 0.1), Color(0.35, 0.5, 0.18)]
 
-func _trees(points: Array, scale_mul := 1.0) -> void:
+func _trees(points: Array, scale_mul := 1.0, tag := "park") -> void:
 	var trunks := U.mm(U.cyl(0.2, 1.0, 6, 0.14), points.size(), false)
-	trunks.name = "mm_trunks"
+	trunks.name = "mm_trunks_" + tag
 	trunks.material_override = U.mat(Color(0.28, 0.2, 0.14), 0.95)
 	var blobs: Array = []
 	for n in points.size():
@@ -271,7 +271,7 @@ func _trees(points: Array, scale_mul := 1.0) -> void:
 			blobs.append([p + o, rng.randf_range(1.3, 2.1) * s, col.lightened(rng.randf_range(-0.12, 0.1))])
 	add_child(trunks)
 	var fi := U.mm(U.sph(1.0, 6, 4), blobs.size(), true)
-	fi.name = "mm_foliage"
+	fi.name = "mm_foliage_" + tag
 	fi.material_override = U.vmat(0.95)
 	for n in blobs.size():
 		var b: Array = blobs[n]
@@ -297,7 +297,7 @@ func _street_trees_and_props() -> void:
 					if rng.randf() < 0.5 and not park_rect.grow(4).has_point(Vector2(b.x, b.z)):
 						pts.append(b)
 				t += 11.0
-	_trees(pts, 0.8)
+	_trees(pts, 0.8, "street")
 	# traffic signal poles at intersection corners
 	for i in range(1, N):
 		for j in range(1, N):

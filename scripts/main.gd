@@ -508,9 +508,13 @@ func _save() -> void:
 			return
 		ls.setItem("skytether_save", data)
 	else:
-		var f := FileAccess.open("user://skytether.save", FileAccess.WRITE)
-		if f != null:
-			f.store_string(data)
+		# atomic-ish write: temp file + rename, so a crash mid-write never leaves a truncated save
+		var f := FileAccess.open("user://skytether.save.tmp", FileAccess.WRITE)
+		if f == null:
+			return
+		f.store_string(data)
+		f.close()
+		DirAccess.rename_absolute("user://skytether.save.tmp", "user://skytether.save")
 
 func _load() -> void:
 	var raw := ""
@@ -523,18 +527,22 @@ func _load() -> void:
 	else:
 		if not FileAccess.file_exists("user://skytether.save"):
 			return
-		raw = FileAccess.open("user://skytether.save", FileAccess.READ).get_as_text()
+		var f := FileAccess.open("user://skytether.save", FileAccess.READ)
+		if f == null:
+			return
+		raw = f.get_as_text()
 	if raw == "":
 		return
 	var data = JSON.parse_string(str(raw))
 	if typeof(data) != TYPE_DICTIONARY:
 		return
-	xp = int(data.get("xp", 0))
-	crimes_stopped = int(data.get("crimes", 0))
+	# schema/range validation: counters are non-negative ints within sane bounds; anything else is ignored
+	xp = clampi(int(data.get("xp", 0)), 0, 9999999)
+	crimes_stopped = clampi(int(data.get("crimes", 0)), 0, 999999)
 	var sv = data.get("synced", [])
 	if typeof(sv) == TYPE_ARRAY and sv.size() == 4:
 		for d in 4:
-			if sv[d]:
+			if typeof(sv[d]) == TYPE_BOOL and sv[d]:
 				synced[d] = true
 				city.district_fog[d].visible = false
 				for b in city.beacons:
