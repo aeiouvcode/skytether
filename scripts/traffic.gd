@@ -98,6 +98,16 @@ func build(c: City, n_cars := 150, n_peds := 220) -> void:
 	blob_basis = Basis.looking_at(Vector3(sun_z.x, 0.0, sun_z.z).normalized(), Vector3.UP)
 	add_child(blob_mm)
 
+# QA only: park a few peds on the sidewalk beside the pinned street vantage (ped blob proof)
+func qa_peds_near(x_line: float, z0: float) -> void:
+	var spread := [-7.0, -3.5, 2.5, 6.0]
+	for n in min(4, peds.size()):
+		var p: Dictionary = peds[n]
+		p.lane = [1, x_line]
+		p.off = -8.6
+		p.s = z0 + spread[n]
+		p.v = 0.4 * (1.0 if n % 2 == 0 else -1.0)
+
 func lane_pos(lane: Array, s: float, off: float) -> Vector3:
 	if lane[0] == 0:
 		return Vector3(s, 0.0, lane[1] + off)

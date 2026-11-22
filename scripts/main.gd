@@ -60,6 +60,8 @@ func _ready() -> void:
 	demo_air = "--air" in args
 	demo_street = "--street" in args
 	demo_foot = "--foot" in args
+	if "--peds" in args:
+		demo_street = true   # CLI --extra carries a single flag; --peds implies the street vantage
 	for a in args:
 		if a.begins_with("--shot-every="):
 			shot_every = int(a.get_slice("=", 1))
@@ -85,6 +87,8 @@ func _ready() -> void:
 	traffic = Traffic.new()
 	add_child(traffic)
 	traffic.build(city, 110 if touch_mode else 150, 150 if touch_mode else 220)
+	if (demo_street or demo_foot) and "--peds" in args:
+		traffic.qa_peds_near(city.line(4), city.line(5) + 12.0)
 	hero = Hero.new()
 	add_child(hero)
 	hero.landed.connect(_on_landed)
