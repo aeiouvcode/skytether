@@ -33,6 +33,7 @@ var runners: Array = []
 var drone: Node3D = null
 var bag: Node3D = null
 var demo_air := false
+var demo_street := false   # QA-only: pinned roadside vantage for traffic/blob-shadow proof frames
 var car_bump := 0.0
 var synced := [false, false, false, false]
 var cur_district := -1
@@ -56,6 +57,7 @@ func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	demo = "--demo" in args
 	demo_air = "--air" in args
+	demo_street = "--street" in args
 	for a in args:
 		if a.begins_with("--shot-every="):
 			shot_every = int(a.get_slice("=", 1))
@@ -88,9 +90,11 @@ func _ready() -> void:
 	add_child(synth)
 	hero.web_fired.connect(synth.web)
 	var start := Vector3(city.line(4), 0.3, city.line(6) - 20.0)
-	if demo:
+	if demo and not demo_street:
 		start = Vector3(city.line(4), 26.0, city.line(8) - 30.0)
 		hero.velocity = Vector3(0, 2, -22)
+	elif demo_street:
+		start = Vector3(city.line(4) + 9.0, 0.3, city.line(5) + 12.0)   # sidewalk just short of an intersection, so red-phase car queues sit in frame
 	hero.global_position = start
 	yaw = 0.0
 	_camera()
@@ -341,6 +345,13 @@ func _autopilot(dt: float) -> void:
 	# scripted player for QA frames: sprint forward along avenues, chain swings, turn at the edge,
 	# and steer into an active encounter so QA frames show real chases
 	demo_t += dt
+	if demo_street:
+		# QA vantage: hero holds position on the sidewalk while traffic and peds stream past
+		hero.cam_yaw = yaw
+		hero.input_dir = Vector2.ZERO
+		hero.swing_held = false
+		hero.sprint = false
+		return
 	hero.cam_yaw = yaw
 	hero.sprint = true
 	var p := hero.global_position
@@ -383,6 +394,15 @@ func _autopilot(dt: float) -> void:
 		hero.jump_pressed = true
 
 func _update_camera(dt: float) -> void:
+	if demo_street:
+		# QA vantage: low roadside view down the avenue so cars, peds and their blob shadows read on camera
+		rig.global_position = hero.global_position + Vector3(0, 1.6, 0)
+		yaw = 0.35
+		pitch = -0.10
+		rig.rotation = Vector3(pitch, yaw, 0)
+		arm.spring_length = 7.5
+		cam.fov = 60.0
+		return
 	var tp := hero.global_position + Vector3(0, 1.6, 0)
 	rig.global_position = rig.global_position.lerp(tp, 1.0 - exp(-14.0 * dt))
 	manual_t -= dt

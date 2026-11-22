@@ -25,9 +25,14 @@ Shipped (shaders/building.gdshader only): brick coursing with per-axis fwidth fa
 RESULT: PASS. Before/after standard reels: close-range wall frames show window reveals + subtle coursing, zero speckle; first iteration aliased badly at grazing angles (u-axis hash not faded, glass towers included) - caught on camera, fixed (per-axis fade, style 3 excluded). Bench: 7.5/133.3/142.9 vs 7.5/133.3/143.7 baseline - no measurable cost (swiftshader).
 Notes: critic nit recorded - yank-3 frame never shows a 3/3 counter (expiring 2/3 toast stacks above DRONE DOWN), doc-only, no rework. Critic score-mover queued: one shipping-scale capture without QA aids, or a note on why demo scale is representative - QA aids are cosmetic scale/framing only, encounter logic identical; no-aids reel candidate for a future canary.
 
+## Canary C8 (2026-11-22): shadowing step - critic's top score-mover (lighting/atmosphere)
+Problem: sun shadows only reach 130 m and peds cast none - streets read flat-lit and floating. Move: instanced blob shadows (one multimesh, ~370 discs) under every car/van/ped, following the existing per-frame transform loops. Cars elongated along heading, peds circular. Hero keeps the real directional shadow.
+Pass-tests: reel frame shows blobs grounding traffic/peds; bench within noise.
+Result (2026-11-22): SHIPPED. One unshaded transparent multimesh (blob_mm, ~370 discs, cast_shadow OFF) updated in the existing car/ped transform loops; cars/vans elongated along heading (1.0-1.15 x 2.2-2.5), peds circular (0.5), y=0.06 road / sidewalk+0.02. New QA vantage `--street` pins a roadside camera so traffic actually reads on reel frames (mid-block was too sparse; red-phase queue at an intersection is the reliable capture). Proof: zoom_f60_queue (red car + white van grounded by discs) vs zoom_f180_queue (same spot after the queue cleared, clean asphalt). Ped blobs share the same multimesh path; no close ped pass landed in the final reels, so ped proof is not claimed on camera this pass. Bench: p50 133.3 -> 133.3 ms, p95 143.7 -> 144.0 ms - within noise, zero script errors.
+
 ## Critic score-movers after C7 (8.6/~5.6), ranked
 1. Second facade style in the same frame as the brick - prove the variety claim (awning variety only partially proven: one awning in frame).
-2. SHADOWING STEP (blob/projected shadows or better) - lighting/atmosphere is now the largest visual deduction, bigger lift than more texture work. Candidate: projected blob shadows under hero/cars/peds, or enable directional shadow tuning pass; measure bench before/after.
+2. ~~SHADOWING STEP~~ DONE (C8, 2026-11-22): instanced blob shadows under all traffic; intersection-queue proof frames; bench flat. Remaining lighting headroom: directional shadow reach beyond 130 m.
 3. Motion clip at grazing angles proving the fwidth fade (no shimmer in movement, not just stills).
 
 ## Process rules
