@@ -109,18 +109,20 @@ void fragment() {
 			vec3 acol = mix(vec3(0.5, 0.14, 0.12), vec3(0.12, 0.32, 0.36), step(0.5, ah));
 			if (ah > 0.8) { acol = vec3(0.55, 0.42, 0.15); }
 			col = mix(col, acol, awn * 0.9);
-			// recessed entrance: rare per-unit hash picks entrance bays; reads as a glazed double door
-			// with lintel + jamb shading - shading-only depth suggestion, no geometry
-			float entr = step(hash(vec2(unit, seed * 3.1)), 0.07) * step(0.4, y) * step(y, 3.3) * sguard;
+			// recessed entrance: CPU-reproducible pick - mod(unit,7) == floor(cust.g*7) (C21);
+			// reads as a glazed double door with lintel/jamb shading - shading-only depth, no geometry
+			float chosen = floor(cust.g * 7.0);
+			float entr = step(abs(mod(unit, 7.0) - chosen), 0.1) * step(0.4, y) * step(y, 3.3) * sguard;
 			if (entr > 0.5) {
 				float fu2 = fract(u / 6.5);
-				vec3 door = mix(vec3(0.16, 0.2, 0.24), vec3(0.10, 0.12, 0.15), smoothstep(0.5, 3.0, y));
-				col = mix(col, door, 1.0);
-				float split = 1.0 - smoothstep(0.008, 0.02, abs(fu2 - 0.55));
-				col = mix(col, vec3(0.05, 0.06, 0.07), split);
-				col *= 1.0 - 0.55 * smoothstep(2.6, 3.25, y);   // lintel shadow
-				float jamb = max(smoothstep(0.16, 0.10, fu2), smoothstep(0.94, 1.0, fu2));
-				col *= 1.0 - 0.4 * jamb;
+				// dark recessed interior (depth cue, shading only - no geometry)
+				col = mix(col, vec3(0.05, 0.065, 0.08), 0.92);
+				// bright metal door frame: bay edges + center split + handle rail - contrast is what makes it read
+				float frame = max(max(1.0 - smoothstep(0.03, 0.07, fu2 - 0.1), 1.0 - smoothstep(0.03, 0.07, 1.0 - fu2)),
+					1.0 - smoothstep(0.008, 0.02, abs(fu2 - 0.55)));
+				float rail = 1.0 - smoothstep(0.03, 0.06, abs(y - 1.05));
+				col = mix(col, vec3(0.72, 0.75, 0.78), clamp(frame + rail, 0.0, 1.0));
+				col *= 1.0 - 0.35 * smoothstep(2.9, 3.25, y);   // lintel shadow at the door head
 			}
 			rough = mix(0.8, 0.15, sf);
 			metal = 0.0;

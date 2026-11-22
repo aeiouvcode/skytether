@@ -10,6 +10,7 @@ var cam: Camera3D
 var hud: Hud
 var pad: TouchPad
 var yaw := 0.0
+var door_yaw := 0.0
 var pitch := -0.22
 var manual_t := 0.0
 var touch_mode := false
@@ -36,6 +37,7 @@ var demo_air := false
 var demo_street := false   # QA-only: pinned roadside vantage for traffic/blob-shadow proof frames
 var demo_foot := false   # QA-only: pinned view straight at a building foot across the sidewalk (AO pair proof)
 var demo_duo := false   # QA-only: pinned view of adjacent brick + glass towers (facade-variety proof)
+var demo_door := false   # QA-only: pinned closeup of the nearest CPU-discoverable entrance bay
 var car_bump := 0.0
 var synced := [false, false, false, false]
 var cur_district := -1
@@ -62,6 +64,7 @@ func _ready() -> void:
 	demo_street = "--street" in args
 	demo_foot = "--foot" in args
 	demo_duo = "--duo" in args
+	demo_door = "--door" in args
 	if "--peds" in args:
 		demo_street = true   # CLI --extra carries a single flag; --peds implies the street vantage
 	for a in args:
@@ -140,9 +143,45 @@ func _ready() -> void:
 	add_child(synth)
 	hero.web_fired.connect(synth.web)
 	var start := Vector3(city.line(4), 0.3, city.line(6) - 20.0)
-	if demo and not demo_street and not demo_foot and not demo_duo:
+	if demo and not demo_street and not demo_foot and not demo_duo and not demo_door:
 		start = Vector3(city.line(4), 26.0, city.line(8) - 30.0)
 		hero.velocity = Vector3(0, 2, -22)
+	elif demo_door:
+		# QA vantage: nearest masonry entrance bay to the default start; selection is CPU-reproducible
+		# (door_unit stored per building at build time; shader rule: mod(unit,7) == floor(cust.g*7))
+		var origin := Vector2(city.line(4), city.line(6))
+		var best_d := 1.0e9
+		var door_pos := Vector3.ZERO
+		var door_n := Vector3.FORWARD
+		for b in city.buildings:
+			if int(b.get("style", 3)) == 3 or not b.has("door_unit"):
+				continue
+			var chosen := float(b["door_unit"])
+			var r: Rect2 = b["rect"]
+			for face in 4:
+				var horiz: bool = face < 2   # +-x faces: u runs along z
+				var u0: float = r.position.y if horiz else r.position.x
+				var u1: float = r.end.y if horiz else r.end.x
+				var k := int(ceil(u0 / 6.5))
+				var k1 := int(floor(u1 / 6.5)) - 1
+				while k <= k1 and fposmod(float(k), 7.0) != chosen:
+					k += 1
+				if k > k1:
+					continue
+				var um := (float(k) + 0.5) * 6.5
+				var dp := Vector3(r.end.x, 0.0, um) if face == 0 else (Vector3(r.position.x, 0.0, um) if face == 1 else (Vector3(um, 0.0, r.end.y) if face == 2 else Vector3(um, 0.0, r.position.y)))
+				var dd := Vector2(dp.x, dp.z).distance_to(origin)
+				if dd < best_d:
+					best_d = dd
+					door_pos = dp
+					door_n = Vector3([1.0, -1.0, 0.0, 0.0][face], 0.0, [0.0, 0.0, 1.0, -1.0][face])
+		if best_d > 9.0e8:
+			push_warning("--door: no entrance bay found on any masonry face")
+			start = Vector3(city.line(4) + 9.0, 0.3, city.line(5) + 12.0)
+		else:
+			print("DOOR at ", door_pos, " n=", door_n, " d=", snappedf(best_d, 0.1))
+			start = door_pos + door_n * 5.0 + Vector3(door_n.z, 0.0, -door_n.x) * 2.5 + Vector3(0.0, 0.3, 0.0)   # lateral offset so the hero does not occlude the door
+			door_yaw = atan2(door_n.x, door_n.z)
 	elif demo_street or demo_foot:
 		start = Vector3(city.line(4) + 9.0, 0.3, city.line(5) + 12.0)   # sidewalk just short of an intersection, so red-phase car queues sit in frame
 	elif demo_duo:
@@ -414,7 +453,7 @@ func _autopilot(dt: float) -> void:
 	# scripted player for QA frames: sprint forward along avenues, chain swings, turn at the edge,
 	# and steer into an active encounter so QA frames show real chases
 	demo_t += dt
-	if demo_street or demo_foot or demo_duo:
+	if demo_street or demo_foot or demo_duo or demo_door:
 		# QA vantage: hero holds position on the sidewalk while traffic and peds stream past
 		hero.cam_yaw = yaw
 		hero.input_dir = Vector2.ZERO
@@ -463,7 +502,7 @@ func _autopilot(dt: float) -> void:
 		hero.jump_pressed = true
 
 func _update_camera(dt: float) -> void:
-	if demo_street or demo_foot or demo_duo:
+	if demo_street or demo_foot or demo_duo or demo_door:
 		# QA vantage: low roadside view down the avenue so cars, peds and their blob shadows read on camera
 		rig.global_position = hero.global_position + Vector3(0, 1.6, 0)
 		yaw = 0.35
@@ -476,8 +515,12 @@ func _update_camera(dt: float) -> void:
 			# QA vantage: face north up the road, adjacent masonry (style 2) and glass (style 3) towers in one frame
 			yaw = 0.0
 			pitch = 0.05
+		elif demo_door:
+			# QA vantage: face the discovered entrance bay straight on
+			yaw = door_yaw
+			pitch = -0.05
 		rig.rotation = Vector3(pitch, yaw, 0)
-		arm.spring_length = 7.5
+		arm.spring_length = 3.5 if demo_door else 7.5
 		cam.fov = 60.0
 		return
 	var tp := hero.global_position + Vector3(0, 1.6, 0)

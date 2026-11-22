@@ -143,9 +143,13 @@ func _blocks() -> void:
 		var s: Array = specs[n]
 		var pos: Vector3 = s[0]
 		var sz: Vector3 = s[1]
+		var g := rng.randf()   # same single randf per spec as before - sequence unchanged
 		inst.multimesh.set_instance_transform(n, U.xf(pos + Vector3(0, sz.y * 0.5, 0), sz))
 		inst.multimesh.set_instance_color(n, s[3])
-		inst.multimesh.set_instance_custom_data(n, Color(float(s[2]) / 4.0, rng.randf(), (pos.y + sz.y) / 200.0, 0))
+		inst.multimesh.set_instance_custom_data(n, Color(float(s[2]) / 4.0, g, (pos.y + sz.y) / 200.0, 0))
+		if n < buildings.size():
+			buildings[n]["gseed"] = g   # QA discovery: f32-round via Color, matches INSTANCE_CUSTOM
+			buildings[n]["door_unit"] = int(floor(Color(0.0, g, 0.0, 0.0).g * 7.0))
 		_col_box(pos + Vector3(0, sz.y * 0.5, 0), sz)
 	add_child(inst)
 	# sidewalks

@@ -86,7 +86,7 @@ function screenshot(args) {
   const r = run('xvfb-run', ['-a', '-s', seq > 0 ? '-screen 0 640x360x24' : '-screen 0 960x540x24', GODOT,
     '--rendering-driver', 'opengl3', '--resolution', seq > 0 ? '640x360' : '960x540', '--path', PROJ, '--', ...demoArgs],
     { timeout: seq > 0 ? 420000 : 115000 });
-  const errs = (r.stderr + r.stdout).split('\n').filter(l => /SCRIPT ERROR|Parse Error/.test(l));
+  const errs = (r.stderr + r.stdout).split('\n').filter(l => /SCRIPT ERROR|Parse Error|must be normalized/.test(l));
   if (errs.length > 0) fail('SCRIPT_ERRORS', errs.slice(0, 3).join(' | '));
   // non-vacuous asserts: count, size, distinct digests
   if (seq > 0) {
@@ -162,7 +162,7 @@ function bench(args) {
     '--rendering-driver', 'opengl3', '--resolution', '960x540', '--path', PROJ, '--', '--demo', `--demo-max=${maxf}`],
     { timeout: 115000 });
   const text = r.stdout + r.stderr;
-  const errs = text.split('\n').filter(l => /SCRIPT ERROR|Parse Error/.test(l));
+  const errs = text.split('\n').filter(l => /SCRIPT ERROR|Parse Error|must be normalized/.test(l));
   if (errs.length > 0) fail('SCRIPT_ERRORS', errs.slice(0, 3).join(' | '));
   const line = text.split('\n').find(l => l.startsWith('BENCH '));
   if (!line) fail('NO_BENCH', 'game produced no BENCH line - run died early or instrumentation missing');
@@ -180,7 +180,7 @@ function loadreport(args) {
   if (r.status !== 0 || r.signal)
     fail('ENGINE_EXIT', `loadreport engine did not exit cleanly: status=${r.status} signal=${r.signal}`);
   const text = r.stdout + r.stderr;
-  const errs = text.split('\n').filter(l => /SCRIPT ERROR|Parse Error/.test(l));
+  const errs = text.split('\n').filter(l => /SCRIPT ERROR|Parse Error|must be normalized/.test(l));
   if (errs.length > 0) fail('SCRIPT_ERRORS', errs.slice(0, 3).join(' | '));
   const line = text.split('\n').find(l => l.startsWith('LOADREPORT '));
   if (!line) fail('NO_LOADREPORT', 'game produced no LOADREPORT line - run died early or instrumentation missing');
@@ -198,7 +198,7 @@ function interact(args) {
   }
   const r = run(GODOT, ['--headless', '--path', PROJ, '--quit-after', String(frames)], { timeout: 90000 });
   const lines = (r.stderr + r.stdout).split('\n');
-  const errs = lines.filter(l => /SCRIPT ERROR|Parse Error/.test(l));
+  const errs = lines.filter(l => /SCRIPT ERROR|Parse Error|must be normalized/.test(l));
   if (errs.length > 0) fail('SCRIPT_ERRORS', errs.slice(0, 5).join(' | '));
   return { ok: true, frames_requested: frames, script_errors: 0, output_lines: lines.length };
 }
