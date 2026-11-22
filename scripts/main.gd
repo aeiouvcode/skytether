@@ -127,6 +127,15 @@ func _ready() -> void:
 	started = demo
 	hud.set_start_prompt(not started, touch_mode)
 	_load()
+	if "--qa-sync0" in args:
+		# QA-only: mark district 0 synced through the same statements the encounter win path uses,
+		# so a two-process run can prove the synced field round-trips through the save file
+		synced[0] = true
+		city.district_fog[0].visible = false
+		for b in city.beacons:
+			if b.district == 0:
+				b.node.get_node("Beam").visible = false
+		_save()
 	_resized()
 
 func _resized() -> void:
@@ -266,7 +275,10 @@ func _process(dt: float) -> void:
 			print("BENCH " + JSON.stringify({"frames": n, "avg_fps": snappedf(n / sum, 0.1),
 				"p50_ms": snappedf(bench_dts[n / 2] * 1000.0, 0.1),
 				"p95_ms": snappedf(bench_dts[int(n * 0.95)] * 1000.0, 0.1),
-				"worst_ms": snappedf(bench_dts[n - 1] * 1000.0, 0.1)}))
+				"worst_ms": snappedf(bench_dts[n - 1] * 1000.0, 0.1),
+				"draw_calls": int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
+				"objects": int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),
+				"primitives": int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))}))
 			get_tree().quit()
 	_read_input(dt)
 	_update_camera(dt)
