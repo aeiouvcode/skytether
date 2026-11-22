@@ -53,7 +53,7 @@ Result: SHIPPED. New `--duo` QA vantage (pinned at (0,0.3,-120), heading N 000) 
 
 ## Canary C12 (2026-11-22): grazing-angle motion clip - proof-only
 Problem: C7's coursing fwidth fade was proven on stills only; shimmer is a motion defect.
-Result: SHIPPED. Dense seq capture (--seq 10 --max 220, 19 frames) on the scripted autopilot; segment f80-f120 tracks one brick wall from face-on through grazing to a corner turn. Delivered as c12_grazing_clip.gif (5 frames, 480x270, 2 fps) + full-res source frames. Self-check: coursing contrast decays smoothly along the receding wall in every frame; no frame-to-frame speckle flicker in the wall band on visual inspection; the dense yellow pattern in some windows is the static lit-interior texture, unchanged across frames. Fixed-crop pixel diffs are not a valid shimmer instrument here (camera motion dominates; sky/cloud baseline moves just as much), so stability evidence is the frame sequence itself. QA-only, no bench.
+Result: SHIPPED, critic-narrowed. Dense seq capture (--seq 10 --max 220, 19 frames); segment f80-f120 tracks one brick wall face-on -> grazing -> corner turn; delivered as c12_grazing_clip.gif + all five native-res frames. Approved claim (critic, verbatim): "No gross coursing instability or band inversion visible in five native-resolution traversal samples, captured every 10 frames." NOT established: absence of temporal shimmer (9 unseen states per interval; consecutive-frame capture declined as not worth the cost, earns no score either way). Fwidth attribution unverified without shader inspection. High-frequency window detail is not only the yellow lit-interior texture; blue/red patterning present too. QA-only, no bench.
 
 ## Process rules
 - Browser only when strictly necessary (local/CLI/API first).
@@ -63,3 +63,9 @@ Result: SHIPPED. Dense seq capture (--seq 10 --max 220, 19 frames) on the script
 - Logic depth over surface features when choosing moves.
 - Prototype open questions empirically; scrap sketches that implementation proves wrong.
 - Git-bundle backup to Main at every checkpoint.
+
+## Canary C13 (2026-11-22): persistence restore proof + native save backend
+Problem: _save/_load were web-only (localStorage early-return on native); persistence never proven on any path, and no browser is available locally for the web path.
+Change: _save/_load refactored - web keeps localStorage verbatim; native now writes/reads user://skytether.save (same JSON schema: xp, crimes, synced). Desktop/debug builds gain real persistence; web path untouched.
+Proof (native backend): save deleted; run 1 (seq capture to f300) ended with save {"xp":150,"crimes":1}; run 2 (fresh process) frame c4_f60 shows HUD XP 150 / CRIMES 1 while its first crime is still in progress (19 m, not stopped) - state restored before any new stop. Run 2 ended with save xp 450 = 150 restored + 2 new stops, so the save/update cycle continues across processes. Baseline control: C12-era launches (no save file) show XP 0 / CRIMES 0 at f80.
+Scope: proves the JSON round trip + restore-apply path on the NATIVE file backend only. The web localStorage path shares the same schema and call sites but has no local browser harness - end-to-end web proof stays open until a browser run exists.

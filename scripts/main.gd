@@ -453,21 +453,30 @@ func _update_camera(dt: float) -> void:
 
 # ---------------- persistence (web localStorage; CSP-safe, no eval) ----------------
 func _save() -> void:
-	if not OS.has_feature("web"):
-		return
-	var ls = JavaScriptBridge.get_interface("localStorage")
-	if ls == null:
-		return
-	ls.setItem("skytether_save", JSON.stringify({"xp": xp, "crimes": crimes_stopped, "synced": synced}))
+	var data := JSON.stringify({"xp": xp, "crimes": crimes_stopped, "synced": synced})
+	if OS.has_feature("web"):
+		var ls = JavaScriptBridge.get_interface("localStorage")
+		if ls == null:
+			return
+		ls.setItem("skytether_save", data)
+	else:
+		var f := FileAccess.open("user://skytether.save", FileAccess.WRITE)
+		if f != null:
+			f.store_string(data)
 
 func _load() -> void:
-	if not OS.has_feature("web"):
-		return
-	var ls = JavaScriptBridge.get_interface("localStorage")
-	if ls == null:
-		return
-	var raw = ls.getItem("skytether_save")
-	if raw == null or str(raw) == "":
+	var raw := ""
+	if OS.has_feature("web"):
+		var ls = JavaScriptBridge.get_interface("localStorage")
+		if ls == null:
+			return
+		var v = ls.getItem("skytether_save")
+		raw = "" if v == null else str(v)
+	else:
+		if not FileAccess.file_exists("user://skytether.save"):
+			return
+		raw = FileAccess.open("user://skytether.save", FileAccess.READ).get_as_text()
+	if raw == "":
 		return
 	var data = JSON.parse_string(str(raw))
 	if typeof(data) != TYPE_DICTIONARY:
