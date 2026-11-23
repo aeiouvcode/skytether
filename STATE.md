@@ -32,3 +32,4 @@
 - **Backup convention (22:00):** verified git bundle to Main at every checkpoint; local-only state is losable.
 
 C25: actual-pose replay evidence delivered for snap191/pre190 and fallback356/pre355. Fourteen distinct drawn samples each, camera/tick association, separate visual assessments: abrupt reversal and two-step fallback pop. Motion acceptance remains open. Next independent queue is street foreground.
+C26: fallback-only 720deg/sec final-basis continuity prototype delivered for review. Strict fallbacktest + 18-case orienttest pass; observed live recovery 20-25 ticks (lag tradeoff). Before/after fallback356 actual-pose replay supplied using prospectively hardened equality/tick/event/save/output/hierarchy checks. Motion quality/release/performance acceptance open; next independent queue street foreground.

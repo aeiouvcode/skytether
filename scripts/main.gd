@@ -75,6 +75,8 @@ func _ready() -> void:
 			shot_every = int(a.get_slice("=", 1))
 		elif a.begins_with("--demo-max="):
 			demo_max = int(a.get_slice("=", 1))
+		elif a.begins_with("--motion-out="):
+			motion_out = a.get_slice("=", 1)
 		elif a.begins_with("--replay="):
 			replay_path = a.get_slice("=", 1)
 	if demo and demo_air:
@@ -225,6 +227,28 @@ func _ready() -> void:
 	if "--loadreport" in args:
 		# QA-only: print the state _load restored and quit before any gameplay - deterministic restore probe
 		print("LOADREPORT " + JSON.stringify({"xp": xp, "crimes": crimes_stopped, "synced": synced}))
+		get_tree().quit()
+		return
+	if "--fallbacktest" in args:
+		var max_step := 0.0
+		var previous := Basis.IDENTITY
+		var target := Basis(Vector3.UP, deg_to_rad(167.0))
+		var ticks := 0
+		for i in 24:
+			var current: Basis = hero._continuous_fallback(previous, target, 1.0/60.0, i == 0)
+			var step := rad_to_deg(previous.get_rotation_quaternion().angle_to(current.get_rotation_quaternion()))
+			max_step = max(max_step, step)
+			assert(step <= 12.01, "fallback step exceeded cap")
+			assert(_basis_sane(current), "fallback basis invalid")
+			previous = current
+			if not hero.fallback_recovering:
+				ticks = i+1
+				break
+		assert(ticks > 1 and ticks <= 15, "fallback did not converge")
+		assert(previous.is_equal_approx(target), "fallback target not reached")
+		var plain: Basis = hero._continuous_fallback(Basis.IDENTITY, target, 1.0/60.0, false)
+		assert(plain.is_equal_approx(target), "ordinary reversal changed")
+		print("FALLBACKTEST PASS max_deg=", max_step, " converge_ticks=", ticks, " ordinary_reversal=unchanged")
 		get_tree().quit()
 		return
 	if "--orienttest" in args:
@@ -525,6 +549,13 @@ func _camera() -> void:
 		var rec: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(replay_path))
 		replay_samples = rec["samples"]
 		assert(replay_samples.size() == 14)
+		var hierarchy := {}
+		hero._motion_nodes(hero.model, hero, hierarchy)
+		hero._motion_nodes(hero.rope, hero, hierarchy)
+		for sample in replay_samples:
+			assert(sample["nodes"].size() == hierarchy.size(), "hierarchy count mismatch")
+			for path in hierarchy:
+				assert(sample["nodes"].has(path), "hierarchy path mismatch")
 		hero.set_physics_process(false)
 		replay_active = true
 		print("REPLAY loaded actual event=", rec["event_tick"], " samples=", replay_samples.size())
@@ -554,6 +585,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 
 var _draw_idx := 0
 var replay_path := ""
+var motion_out := "/tmp/qa"
 var replay_active := false
 var replay_tick := 0
 var replay_samples: Array = []
@@ -566,8 +598,12 @@ func _on_frame_post_draw() -> void:
 	if replay_active:
 		if replay_done: return
 		var sample: Dictionary = replay_samples[replay_tick]
-		var path := "/tmp/qa/actual_%02d.png" % replay_tick
-		get_viewport().get_texture().get_image().save_png(path)
+		var path := motion_out.path_join("actual_%02d.png" % replay_tick)
+		assert(get_viewport().get_texture().get_image().save_png(path) == OK, "PNG save failed")
+		var actual_nodes := {}
+		hero._motion_nodes(hero.model, hero, actual_nodes)
+		hero._motion_nodes(hero.rope, hero, actual_nodes)
+		print("REPLAYACTUAL " + JSON.stringify({"sample":replay_tick,"tick":sample["tick"],"hero":hero._xf_values(hero.global_transform),"camera":hero._xf_values(cam.global_transform),"nodes":actual_nodes}))
 		print("REPLAYSHOT sample=", replay_tick, " tick=", sample["tick"], " st=", sample["st"], " q=", hero.model.global_transform.basis.get_rotation_quaternion())
 		replay_tick += 1
 		if replay_tick == replay_samples.size():

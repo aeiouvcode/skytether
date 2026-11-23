@@ -5,7 +5,7 @@
 // Per the 18:36 rule there is exactly one try/catch: the CLI boundary handler,
 // which re-reports typed errors. Internals check explicitly and fail loud.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, statSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, statSync, mkdirSync, readdirSync, readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -196,7 +196,8 @@ function motion(args) {
   const input = argVal(args, '--file', null);
   const log = argVal(args, '--log', null);
   if (!log || (!record && !input)) fail('BAD_ARGS', 'motion needs --log and either --record or --file');
-  const gameArgs = record ? ['--demo', '--orientlog', '--demo-max=420'] : [`--replay=${input}`];
+  const output = mkdtempSync('/tmp/qa/replay-');
+  const gameArgs = record ? ['--demo', '--orientlog', '--demo-max=420'] : [`--replay=${input}`,`--motion-out=${output}`];
   const r = run('xvfb-run', ['-a','-s','-screen 0 960x540x24',GODOT,'--rendering-driver','opengl3','--resolution','960x540','--path',PROJ,'--',...gameArgs], {timeout:110000});
   const text = r.stdout + r.stderr;
   writeFileSync(log, text);
@@ -211,9 +212,19 @@ function motion(args) {
   const shots = text.split('\n').filter(l=>l.startsWith('REPLAYSHOT '));
   if(shots.length!==14) fail('BAD_SAMPLE_COUNT',`expected 14 actual poses, got ${shots.length}`);
   const sample = JSON.parse(readFileSync(input,'utf8'));
+  if(sample.samples[1].tick!==sample.event_tick) fail('EVENT_PLACEMENT','event not at sample 1');
+  for(let i=1;i<14;i++) if(sample.samples[i].tick!==sample.samples[i-1].tick+1) fail('NONCONSECUTIVE_TICKS','record ticks not consecutive');
+  const actual=text.split('\n').filter(l=>l.startsWith('REPLAYACTUAL ')).map(l=>JSON.parse(l.slice(13)));
+  if(actual.length!==14) fail('POSE_COUNT','missing actual pose data');
+  function equal(a,b) {
+    if(typeof a==='number') return typeof b==='number' && Number.isFinite(b) && Math.abs(a-b)<0.00001;
+    if(a===null || typeof a!=='object') return a===b;
+    return b && Object.keys(a).length===Object.keys(b).length && Object.keys(a).every(k=>equal(a[k],b[k]));
+  }
+  for(let i=0;i<14;i++) for(const k of ['hero','camera','nodes']) if(!equal(sample.samples[i][k],actual[i][k])) fail('POSE_MISMATCH',`sample ${i} ${k}`);
   const files = shots.map((line,i)=>{
     if(Number(line.match(/tick=([0-9.]+)/)[1])!==sample.samples[i].tick) fail('TICK_MISMATCH',line);
-    const path=join(QA,`actual_${String(i).padStart(2,'0')}.png`);
+    const path=join(output,`actual_${String(i).padStart(2,'0')}.png`);
     return {path,sha256:sha256(path)};
   });
   if(new Set(files.map(f=>f.sha256)).size!==14) fail('DUPLICATE_SAMPLES','actual-pose playback has duplicate rendered images');
@@ -259,6 +270,7 @@ try {
   else if (cmd === 'interact') out(interact(argv.slice(1)));
   else if (cmd === 'bench') out(bench(argv.slice(1)));
   else if (cmd === 'loadreport') out(loadreport(argv.slice(1)));
+  else if (cmd === 'fallbacktest') { const r=run(GODOT,['--headless','--path',PROJ,'--','--fallbacktest']); const text=r.stdout+r.stderr; if(r.status!==0 || /SCRIPT ERROR|Parse Error|must be normalized/.test(text) || !text.includes('FALLBACKTEST PASS')) fail('FALLBACK_FAIL',text); out({ok:true,raw:text}); }
   else if (cmd === 'motion') out(motion(argv.slice(1)));
   else if (cmd === 'orienttest') out(orienttest(argv.slice(1)));
   else fail('UNKNOWN_COMMAND', `no such subcommand: ${cmd}`);

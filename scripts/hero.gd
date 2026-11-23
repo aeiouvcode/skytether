@@ -452,8 +452,10 @@ func _orient(dt: float) -> void:
 		_mark_guard()
 		cur_up = up
 	cur_up = cur_up.normalized()
+	var fallback_triggered := false
 	var fdir := face.slide(cur_up)
 	if not fdir.is_finite() or fdir.length() < 0.2:
+		fallback_triggered = true
 		# face ~parallel to up: derive a guaranteed-perpendicular fallback from cur_up
 		if orient_log:
 			print("ORIENTGUARD fdir-parallel-fallback st=", st, " face=", face, " cur_up=", cur_up, " slide_len=", fdir.length() if fdir.is_finite() else -1.0)
@@ -480,7 +482,7 @@ func _orient(dt: float) -> void:
 	var zb := -fdir
 	var xb := cur_up.cross(zb).normalized()
 	var yb := zb.cross(xb).normalized()
-	model.global_transform.basis = Basis(xb, yb, zb)
+	model.global_transform.basis = _continuous_fallback(model.global_transform.basis, Basis(xb, yb, zb), dt, fallback_triggered)
 	if orient_log:
 		# C23 telemetry: full-orientation delta (quaternion angle covers yaw/roll/pitch, not just
 		# the up axis), per-state maxima tied to frame IDs, state-transition records, and the
@@ -528,6 +530,8 @@ func _rope_visual(dt: float) -> void:
 
 # C25 actual-pose recorder. No physics reconstruction: stores articulated local transforms,
 # hero world transform and camera from the same completed physics tick.
+var fallback_recovering := false
+var fallback_recovery_ticks := 0
 var motion_guard := false
 var motion_previous: Dictionary = {}
 var motion_pending: Array = []
@@ -557,3 +561,24 @@ func _record_motion_tick(dt: float) -> void:
 	motion_pending = motion_pending.filter(func(e): return e["samples"].size() < 14)
 	motion_guard = false
 	motion_previous = sample
+
+# C26: only fallback entry/recovery is rate limited. Ordinary facing reversals unchanged.
+func _continuous_fallback(previous: Basis, target: Basis, dt: float, triggered: bool) -> Basis:
+	if triggered and not fallback_recovering:
+		fallback_recovery_ticks = 0
+		if orient_log: print("FALLBACKREC enter_tick=", _orient_frames + 1)
+	fallback_recovering = fallback_recovering or triggered
+	if not fallback_recovering: return target
+	fallback_recovery_ticks += 1
+	if not (previous.is_finite() and abs(previous.determinant() - 1.0) < 0.01):
+		fallback_recovering = false
+		return target # invalid prior pose has no meaningful continuity, existing sanitation owns it
+	var a := previous.get_rotation_quaternion().normalized()
+	var b := target.get_rotation_quaternion().normalized()
+	var angle := a.angle_to(b)
+	var cap: float = deg_to_rad(720.0) * max(dt, 0.0)
+	if angle <= cap or angle < 0.00001:
+		if orient_log: print("FALLBACKREC release_tick=", _orient_frames + 1, " ticks=", fallback_recovery_ticks)
+		fallback_recovering = false
+		return target
+	return Basis(a.slerp(b, cap / angle).normalized())
