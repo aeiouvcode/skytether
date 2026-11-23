@@ -112,14 +112,17 @@ func _ready() -> void:
 		for node in city.find_children("*", "MultiMeshInstance3D", true, false):
 			var mm: MultiMesh = node.multimesh
 			var digest: int = 0
+			var first_transform := ""
 			for i in mm.instance_count:
-				digest = hash([digest, mm.get_instance_transform(i)])
+				var xf: Transform3D = mm.get_instance_transform(i)
+				if i == 0: first_transform = str(xf)
+				digest = hash(str(digest) + str(xf))
 			var tris := 0
 			for j in mm.mesh.get_surface_count():
 				var arrays: Array = mm.mesh.surface_get_arrays(j)
 				var indices = arrays[Mesh.ARRAY_INDEX]
 				tris += (indices.size() if indices != null else arrays[Mesh.ARRAY_VERTEX].size())/3
-			rows.append({"name":str(node.name),"instances":mm.instance_count,"triangles_each":tris,"transform_hash":digest})
+			rows.append({"name":str(node.name),"instances":mm.instance_count,"triangles_each":tris,"transform_hash":digest,"first_transform":first_transform})
 		print("TREEAUDIT " + JSON.stringify({"rng_state":str(city.rng.state),"rows":rows}))
 		set_process(false)
 		get_tree().quit()

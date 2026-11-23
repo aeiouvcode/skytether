@@ -272,7 +272,7 @@ try {
   else if (cmd === 'interact') out(interact(argv.slice(1)));
   else if (cmd === 'bench') out(bench(argv.slice(1)));
   else if (cmd === 'loadreport') out(loadreport(argv.slice(1)));
-  else if (cmd === 'treeaudit') { const r=run(GODOT,['--headless','--path',PROJ,'--','--treeaudit']); const text=r.stdout+r.stderr; if(r.status!==0 || /SCRIPT ERROR|Parse Error|must be normalized/.test(text)) fail('TREEAUDIT_FAIL',text); const line=text.split('\n').find(l=>l.startsWith('TREEAUDIT ')); if(!line) fail('NO_TREEAUDIT',text); out({ok:true,...JSON.parse(line.slice(10))}); }
+  else if (cmd === 'treeaudit') { const r=run('xvfb-run',['-a','-s','-screen 0 640x360x24',GODOT,'--rendering-driver','opengl3','--path',PROJ,'--','--treeaudit']); const text=r.stdout+r.stderr; if(r.status!==0 || /SCRIPT ERROR|Parse Error|must be normalized/.test(text)) fail('TREEAUDIT_FAIL',text); const line=text.split('\n').find(l=>l.startsWith('TREEAUDIT ')); if(!line) fail('NO_TREEAUDIT',text); out({ok:true,...JSON.parse(line.slice(10))}); }
   else if (cmd === 'carstats') { const r=run(GODOT,['--headless','--path',PROJ,'--','--car','--loadreport']); const text=r.stdout+r.stderr; if(r.status!==0 || /SCRIPT ERROR|Parse Error|must be normalized/.test(text)) fail('CARSTATS_FAIL',text); const line=text.split('\n').find(l=>l.startsWith('CARSTATS ')); if(!line) fail('NO_CARSTATS',text); out({ok:true,result:line}); }
   else if (cmd === 'fallbacktest') { const r=run(GODOT,['--headless','--path',PROJ,'--','--fallbacktest']); const text=r.stdout+r.stderr; if(r.status!==0 || /SCRIPT ERROR|Parse Error|must be normalized/.test(text) || !text.includes('FALLBACKTEST PASS')) fail('FALLBACK_FAIL',text); out({ok:true,raw:text}); }
   else if (cmd === 'motion') out(motion(argv.slice(1)));
