@@ -252,21 +252,36 @@ func _ready() -> void:
 		cases.append("wall-vertical-normal")
 		hero._orient(0.016)
 		if not _basis_sane(hero.model.global_transform.basis): fails += 1; cases[-1] += " FAIL"
-		# 6. transition sweep: ground -> swing -> wall -> ground with ordinary inputs, watching for pose snaps
+		# 6. transition sweep: ground -> swing -> wall -> ground with ordinary inputs, watching for pose
+		# snaps. C23: the metric is the FULL-orientation quaternion angle per tick (covers yaw/roll, not
+		# just the up axis), with per-state maxima tied to tick IDs. Threshold reasoning: face and up each
+		# blend at most t = 1-exp(-10*0.016) = 0.148 of their remaining gap per tick, so with gaps <= 180
+		# deg each the COMPOSED basis motion caps at ~53.2 deg/tick (observed 55.3 at sweep entry from a
+		# leftover upside-down basis, same magnitude on the old code's continuous slerps). The only snap
+		# branch fires for gaps > 161.9 deg and jumps >= that angle, so 60 deg/tick separates continuous
+		# blending from every snap path with a wide margin.
 		hero.sprint = false
-		var last_b: Basis = hero.model.global_transform.basis
+		var last_q: Quaternion = hero.model.global_transform.basis.get_rotation_quaternion()
 		var snap := false
 		for s in [Hero.St.GROUND, Hero.St.SWING, Hero.St.WALL, Hero.St.GROUND]:
 			hero.st = s
-			hero.wall_n = Vector3.RIGHT if s == Hero.St.WALL else Vector3.ZERO
+			# non-antiparallel wall normal: sweeping THROUGH designed-snap transitions would measure
+			# the snap branch, not blend continuity; antiparallel reversals get dedicated cases 12/13
+			hero.wall_n = Vector3(0.3, 0.0, 0.95).normalized() if s == Hero.St.WALL else Vector3.ZERO
 			hero.anchor = hero.chest() + Vector3(2.0, 6.0, 1.0)
 			hero.velocity = Vector3(6.0, 1.0, 0.0)
+			var smax := 0.0
+			var stick := -1
 			for i in 30:
 				hero._orient(0.016)
 				var b: Basis = hero.model.global_transform.basis
+				var q: Quaternion = b.get_rotation_quaternion()
+				var deg := rad_to_deg(2.0 * acos(clamp(abs(last_q.dot(q)), 0.0, 1.0)))
 				if not _basis_sane(b): fails += 1; snap = true
-				elif (b.y - last_b.y).length() > 1.2: snap = true   # >~74-degree up-axis jump in one tick
-				last_b = b
+				elif deg > 60.0: snap = true
+				if deg > smax: smax = deg; stick = i
+				last_q = q
+			print("TRANSMAX st=", s, " max_deg=", snapped(smax, 0.01), " tick=", stick)
 		cases.append("transition-sweep" + (" FAIL" if snap else ""))
 		# 7. regression (reproduces the real defect): previous up denormalized + near-parallel face -
 		# old code fed a denormalized axis into Basis.looking_at's parallel fallback (engine error)
@@ -278,6 +293,74 @@ func _ready() -> void:
 		cases.append("denormalized-prev-parallel")
 		hero._orient(0.016)
 		if not _basis_sane(hero.model.global_transform.basis): fails += 1; cases[-1] += " FAIL"
+		# 8-11. invalid-input coverage (C23): these FAIL on the pre-C22 code path (Basis.looking_at with
+		# NaN/zero/scaled inputs produces a broken basis), so unlike cases 1-7 they are falsifying.
+		hero.st = Hero.St.GROUND; hero.sprint = false; hero.velocity = Vector3.ZERO
+		hero.face = Vector3(NAN, 0.0, 0.0)
+		cases.append("nan-face")
+		hero._orient(0.016)
+		if not _basis_sane(hero.model.global_transform.basis): fails += 1; cases[-1] += " FAIL"
+		hero.face = Vector3.ZERO
+		cases.append("zero-face")
+		hero._orient(0.016)
+		if not _basis_sane(hero.model.global_transform.basis): fails += 1; cases[-1] += " FAIL"
+		hero.face = Vector3(50.0, 0.0, 0.0)   # scaled input: length bounds must reject, not normalize-and-accept
+		cases.append("scaled-face")
+		hero._orient(0.016)
+		var b8: Basis = hero.model.global_transform.basis
+		if not _basis_sane(b8): fails += 1; cases[-1] += " FAIL"
+		# invalid previous basis (NaN y-axis) must trigger the prev-up reset, not poison the blend
+		hero.face = Vector3.FORWARD
+		hero.model.global_transform.basis = Basis(Vector3.RIGHT, Vector3(0.0, NAN, 0.0), Vector3.BACK)
+		cases.append("nan-prev-basis")
+		hero._orient(0.016)
+		if not _basis_sane(hero.model.global_transform.basis): fails += 1; cases[-1] += " FAIL"
+		# NaN target up via swing anchor at infinity-offset: exercises up-sanitize
+		hero.st = Hero.St.SWING; hero.velocity = Vector3.ZERO
+		hero.anchor = hero.chest() + Vector3(NAN, 1.0, 0.0)
+		cases.append("nan-swing-up")
+		hero._orient(0.016)
+		if not _basis_sane(hero.model.global_transform.basis): fails += 1; cases[-1] += " FAIL"
+		# 12. designed face reversal (pre-C22 behavior: antiparallel face target snaps instantly).
+		# The snap tick is exempt from the 30-deg rule by design; every later tick must be bounded
+		# and the basis must stay sane throughout.
+		hero.st = Hero.St.GROUND; hero.sprint = false
+		hero.face = Vector3.RIGHT; hero.velocity = Vector3(6.0, 0.0, 0.0)
+		hero._orient(0.016); hero._orient(0.016)
+		last_q = hero.model.global_transform.basis.get_rotation_quaternion()
+		hero.velocity = Vector3(-6.0, 0.0, 0.0)
+		var rev_ok := true
+		for i in 10:
+			hero._orient(0.016)
+			var br: Basis = hero.model.global_transform.basis
+			var qr: Quaternion = br.get_rotation_quaternion()
+			var degr := rad_to_deg(2.0 * acos(clamp(abs(last_q.dot(qr)), 0.0, 1.0)))
+			if not _basis_sane(br): fails += 1; rev_ok = false
+			if i > 0 and degr > 30.0: fails += 1; rev_ok = false
+			last_q = qr
+		cases.append("face-reversal-snap" + ("" if rev_ok else " FAIL"))
+		# 13. up reversal: swing anchor flips overhead -> below, so the target up reverses ~180 deg.
+		# C23 rot-step keeps this CONTINUOUS (unlike the C22 snap): with the face settled by a long
+		# warmup, the composed per-tick delta is the up motion alone and must stay <= 30 deg.
+		hero.st = Hero.St.SWING; hero.velocity = Vector3(0.0, 0.0, 6.0)
+		hero.anchor = hero.chest() + Vector3(0.0, 5.0, 0.0)
+		for i in 15:
+			hero._orient(0.016)
+		last_q = hero.model.global_transform.basis.get_rotation_quaternion()
+		hero.anchor = hero.chest() + Vector3(0.0, -5.0, 0.0)
+		var upmax := 0.0
+		var uptick := -1
+		for i in 30:
+			hero._orient(0.016)
+			var bu: Basis = hero.model.global_transform.basis
+			var qu: Quaternion = bu.get_rotation_quaternion()
+			var degu := rad_to_deg(2.0 * acos(clamp(abs(last_q.dot(qu)), 0.0, 1.0)))
+			if not _basis_sane(bu): fails += 1
+			if degu > upmax: upmax = degu; uptick = i
+			last_q = qu
+		print("UPREV max_deg=", snapped(upmax, 0.01), " tick=", uptick)
+		if upmax > 30.0: fails += 1
+		cases.append("up-reversal-continuity" + (" FAIL" if upmax > 30.0 else ""))
 		print("ORIENTTEST " + ("PASS" if fails == 0 and not snap else "FAIL") + " cases=" + ", ".join(cases))
 		get_tree().quit(0 if fails == 0 and not snap else 1)
 		return

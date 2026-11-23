@@ -15,6 +15,13 @@ signal web_fired
 
 var st := St.AIR
 var orient_log := false   # QA-only (C22): print ORIENTGUARD when a sanitizer branch fires
+# QA-only (C23): full-orientation motion telemetry - consecutive-frame quaternion deltas
+# (covers yaw/roll, not just the up axis), per-state maxima, and context dumps around guard events
+var _orient_frames := 0
+var _prev_q := Quaternion.IDENTITY
+var _prev_st := -1
+var _ctx_dump := 0
+var _max_deg := {}
 var cam_yaw := 0.0
 var input_dir := Vector2.ZERO   # x = right, y = forward
 var swing_held := false
@@ -286,6 +293,40 @@ func _wall(dt: float) -> void:
 		st = St.GROUND
 		wall_cool = 0.5
 
+func _valid_dir(v: Vector3) -> bool:
+	# C23: both blend inputs must be finite and unit-ish (length in [0.5, 2]) before dot/slerp.
+	# Rejects NaN/Inf, zero, denormalized-beyond-tolerance and scaled inputs. A tolerance band
+	# (not == 1.0) because legit sources carry f32 rounding (~0.9994 axes observed in C22).
+	if not v.is_finite():
+		return false
+	var l2 := v.length_squared()
+	return l2 >= 0.25 and l2 <= 4.0
+
+func _mark_guard() -> void:
+	# C23: after any ORIENTGUARD print, record the pre-event orientation and arm a
+	# 4-frame post-event context dump so snap/fallback events carry motion evidence.
+	if not orient_log:
+		return
+	print("ORIENTCTX pre frame=", _orient_frames, " st=", _prev_st, " q=", _prev_q)
+	_ctx_dump = 4
+
+func _rot_step(a: Vector3, b: Vector3, max_rad: float, spin_ref: Vector3) -> Vector3:
+	# C23: deterministic bounded-rate rotation for the near-antiparallel band where slerp's
+	# axis (a x b) is ill-conditioned. Rotates a around spin_ref (the facing direction) by at
+	# most max_rad: the angle between a and spin_ref is preserved, so the facing projection
+	# fdir = face.slide(up) stays stable through the inversion (pure roll, no facing whip).
+	# After a step or two the pair is out of the band and slerp re-engages. Per-tick motion
+	# stays <= the blend's normal max rate (t * gap), matching the continuity the old
+	# always-slerp up path gave when it was well-conditioned. Falls back to a fixed
+	# perpendicular axis if spin_ref is parallel to a (rotation would have no effect).
+	var axis := spin_ref
+	if abs(a.dot(axis)) > 0.9:
+		axis = a.cross(Vector3.FORWARD)
+		if axis.length() < 0.1:
+			axis = a.cross(Vector3.RIGHT)
+		axis = axis.normalized()
+	return a.rotated(axis, min(a.angle_to(b), max_rad)).normalized()
+
 func _dir_blend(a: Vector3, b: Vector3, t: float) -> Vector3:
 	# C22: Vector3.slerp's internal axis (a x b) is ill-conditioned for near-parallel inputs and
 	# Godot 4.5 rejects the denormalized axis in set_axis_angle - lerp there, slerp in the
@@ -296,6 +337,7 @@ func _dir_blend(a: Vector3, b: Vector3, t: float) -> Vector3:
 	if d > -0.95:
 		return a.slerp(b, t).normalized()
 	if orient_log: print("ORIENTGUARD blend-antiparallel-snap st=", st, " a=", a, " b=", b)
+	_mark_guard()
 	return b
 
 func _orient(dt: float) -> void:
@@ -320,41 +362,74 @@ func _orient(dt: float) -> void:
 				dir = hv.normalized()
 			elif w.length() > 0.2:
 				dir = w.normalized()
-	# C22: sanitize every input before Basis.looking_at - it engine-errors on denormalized or
-	# near-parallel axes. Guaranteed: finite, unit-length dir/up, nondegenerate cross product,
-	# or we keep the previous pose for this frame.
-	if not dir.is_finite() or dir.length() < 0.1:
+	# C22/C23: sanitize every input before use - the old Basis.looking_at path engine-errored on
+	# denormalized or near-parallel axes. Guaranteed by construction below: finite, unit-length
+	# dir/up, a validated previous-up, and a nondegenerate cross product, or we keep the
+	# previous pose for this frame. Both _dir_blend inputs are validated BEFORE dot/slerp:
+	# an invalid dir falls back to face only when face itself is valid, else FORWARD (C23:
+	# falling back to a bad face is not sanitation).
+	if not _valid_dir(dir):
 		if orient_log: print("ORIENTGUARD dir-sanitize st=", st, " dir=", dir)
-		dir = face
-	if not up.is_finite() or up.length() < 0.1:
+		_mark_guard()
+		dir = face if _valid_dir(face) else Vector3.FORWARD
+	if not _valid_dir(up):
 		if orient_log: print("ORIENTGUARD up-sanitize st=", st, " up=", up)
+		_mark_guard()
 		up = Vector3.UP
 	up = up.normalized()
 	var t := 1.0 - exp(-10.0 * dt)
-	face = _dir_blend(face, dir, t)
-	if not face.is_finite() or face.length() < 0.5:
+	if not _valid_dir(face):
+		if orient_log: print("ORIENTGUARD face-sanitize st=", st, " face=", face)
+		_mark_guard()
 		face = dir
+	face = _dir_blend(face, dir, t)
+	if not _valid_dir(face):
+		face = dir   # dir is validated above, so this fallback is always sane
 	var prev_y: Vector3 = model.global_transform.basis.y
-	var cur_up: Vector3 = _dir_blend(prev_y, up, t)
-	if orient_log and prev_y.dot(up) <= -0.95: print("ORIENTGUARD up-antiparallel-snap st=", st, " prev_y=", prev_y, " up=", up)
-	if not cur_up.is_finite() or cur_up.length() < 0.5:
+	if not _valid_dir(prev_y):
+		# C23: invalid/degenerate previous-up resets to UP rather than entering the blend
+		if orient_log: print("ORIENTGUARD prevy-reset st=", st, " prev_y=", prev_y)
+		_mark_guard()
+		prev_y = Vector3.UP
+	# C23: the up path keeps the pre-C22 always-slerp CONTINUITY - no snapping. Near-parallel
+	# uses lerp (ill-conditioned slerp axis), the well-conditioned band slerps, and the
+	# antiparallel band takes a bounded-rate rot-step (<= t*180 deg/tick, same cap as slerp).
+	var dup := prev_y.dot(up)
+	var cur_up: Vector3
+	if dup > 0.999:
+		cur_up = prev_y.lerp(up, t).normalized()
+	elif dup > -0.95:
+		cur_up = prev_y.slerp(up, t).normalized()
+	else:
+		if orient_log:
+			print("ORIENTGUARD up-antiparallel-rotstep st=", st, " prev_y=", prev_y, " up=", up)
+			_mark_guard()
+		cur_up = _rot_step(prev_y, up, t * PI, face)
+	if not _valid_dir(cur_up):
 		if orient_log: print("ORIENTGUARD up-slerp-sanitize st=", st, " cur_up=", cur_up)
+		_mark_guard()
 		cur_up = up
 	cur_up = cur_up.normalized()
 	var fdir := face.slide(cur_up)
 	if not fdir.is_finite() or fdir.length() < 0.2:
 		# face ~parallel to up: derive a guaranteed-perpendicular fallback from cur_up
-		if orient_log: print("ORIENTGUARD fdir-parallel-fallback st=", st, " face=", face, " cur_up=", cur_up, " slide_len=", fdir.length() if fdir.is_finite() else -1.0)
+		if orient_log:
+			print("ORIENTGUARD fdir-parallel-fallback st=", st, " face=", face, " cur_up=", cur_up, " slide_len=", fdir.length() if fdir.is_finite() else -1.0)
+			_mark_guard()
 		fdir = cur_up.cross(Vector3.FORWARD)
 		if fdir.length() < 0.2:
 			fdir = cur_up.cross(Vector3.RIGHT)
 		if not fdir.is_finite() or fdir.length() < 0.2:
-			if orient_log: print("ORIENTGUARD keep-pose st=", st)
+			if orient_log:
+				print("ORIENTGUARD keep-pose st=", st)
+				_mark_guard()
 			return   # keep the previous pose this frame rather than feed looking_at garbage
 	fdir = fdir.normalized()
 	var xchk := cur_up.cross(fdir)
 	if not xchk.is_finite() or xchk.length() < 0.1:
-		if orient_log: print("ORIENTGUARD cross-keep-pose st=", st)
+		if orient_log:
+			print("ORIENTGUARD cross-keep-pose st=", st)
+			_mark_guard()
 		return   # nondegenerate cross check: keep previous pose
 	# C22: build the basis explicitly - Basis.looking_at's internal fallback passes a
 	# denormalized axis to set_axis_angle under Godot 4.5's tightened is_normalized() check
@@ -364,6 +439,25 @@ func _orient(dt: float) -> void:
 	var xb := cur_up.cross(zb).normalized()
 	var yb := zb.cross(xb).normalized()
 	model.global_transform.basis = Basis(xb, yb, zb)
+	if orient_log:
+		# C23 telemetry: full-orientation delta (quaternion angle covers yaw/roll/pitch, not just
+		# the up axis), per-state maxima tied to frame IDs, state-transition records, and the
+		# armed post-guard context dump. Angle via 2*acos(|q1.q2|) is double-cover safe.
+		_orient_frames += 1
+		var q: Quaternion = model.global_transform.basis.get_rotation_quaternion()
+		if st != _prev_st and _prev_st != -1:
+			print("ORIENTSTATE ", _prev_st, "->", st, " frame=", _orient_frames)
+		var deg := 0.0
+		if _orient_frames > 1:
+			deg = rad_to_deg(2.0 * acos(clamp(abs(_prev_q.dot(q)), 0.0, 1.0)))
+			if deg > _max_deg.get(st, 0.0):
+				_max_deg[st] = deg
+				print("ORIENTMAX st=", st, " deg=", snapped(deg, 0.01), " dt=", snapped(dt, 0.001), " frame=", _orient_frames)
+		if _ctx_dump > 0:
+			print("ORIENTCTX post frame=", _orient_frames, " st=", st, " q=", q, " ddeg=", snapped(deg, 0.01), " dt=", snapped(dt, 0.001))
+			_ctx_dump -= 1
+		_prev_q = q
+		_prev_st = st
 	var rise := 0.0
 	if st == St.SWING:
 		rise = velocity.y / 20.0
