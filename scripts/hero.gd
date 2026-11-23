@@ -303,13 +303,18 @@ func _valid_dir(v: Vector3) -> bool:
 	return l2 >= 0.25 and l2 <= 4.0
 
 func _mark_guard() -> void:
-	# C23: after any ORIENTGUARD print, record the pre-event orientation and arm a
-	# 4-frame post-event context dump so snap/fallback events carry motion evidence.
+	# C23: after any ORIENTGUARD print, record the pre-event orientation and arm a context dump.
+	# C23c: pixel evidence must come from DRAWN frames - _orient runs at 60Hz physics while the
+	# renderer draws far slower headless, so viewport readback here would return one stale
+	# texture for several ticks (the C23b identical-panels defect). Guard pixels are captured
+	# post-draw via arm_guard_shots() instead; telemetry ticks are paired with draw indices.
 	if not orient_log:
 		return
-	print("ORIENTCTX pre frame=", _orient_frames, " st=", _prev_st, " q=", _prev_q)
-	get_viewport().get_texture().get_image().save_png("/tmp/qa/guard_pre_f%d.png" % _orient_frames)
+	print("ORIENTCTX pre tick=", _orient_frames, " st=", _prev_st, " q=", _prev_q)
 	_ctx_dump = 4
+	guard_shots = 5
+
+var guard_shots := 0   # QA-only (C23c): number of post-draw frames to capture around a guard event
 
 func _rot_step(a: Vector3, b: Vector3, max_rad: float, spin_ref: Vector3) -> Vector3:
 	# C23: deterministic bounded-rate rotation for the near-antiparallel band where slerp's
@@ -392,6 +397,8 @@ func _orient(dt: float) -> void:
 		if orient_log: print("ORIENTGUARD face-sanitize st=", st, " face=", face)
 		_mark_guard()
 		face = dir
+	face = face.normalized()   # C23c: accepted non-unit face normalized BEFORE _dir_blend's dot -
+	# a 1.5-length face at 40 deg reads dot 1.149 instead of cos .766 and selects the wrong branch
 	face = _dir_blend(face, dir, t)
 	if not _valid_dir(face):
 		face = dir   # dir is validated above, so this fallback is always sane
@@ -465,8 +472,7 @@ func _orient(dt: float) -> void:
 				_max_deg[st] = deg
 				print("ORIENTMAX st=", st, " deg=", snapped(deg, 0.01), " dt=", snapped(dt, 0.001), " frame=", _orient_frames)
 		if _ctx_dump > 0:
-			print("ORIENTCTX post frame=", _orient_frames, " st=", st, " q=", q, " ddeg=", snapped(deg, 0.01), " dt=", snapped(dt, 0.001))
-			get_viewport().get_texture().get_image().save_png("/tmp/qa/guard_post_f%d.png" % _orient_frames)
+			print("ORIENTCTX post tick=", _orient_frames, " st=", st, " q=", q, " ddeg=", snapped(deg, 0.01), " dt=", snapped(dt, 0.001))
 			_ctx_dump -= 1
 		_prev_q = q
 		_prev_st = st

@@ -142,6 +142,10 @@ func _ready() -> void:
 	hero = Hero.new()
 	hero.orient_log = hero_orient_log
 	add_child(hero)
+	if hero_orient_log:
+		# C23c: guard pixel evidence is captured on frame_post_draw - actual rendered frames with
+		# their physics-tick identity (GUARDSHOT lines), not stale mid-physics readback
+		RenderingServer.frame_post_draw.connect(_on_frame_post_draw)
 	hero.landed.connect(_on_landed)
 	synth = Synth.new()
 	add_child(synth)
@@ -273,9 +277,10 @@ func _ready() -> void:
 		# just the up axis), with per-state maxima tied to tick IDs. Threshold reasoning: face and up each
 		# blend at most t = 1-exp(-10*0.016) = 0.148 of their remaining gap per tick, so with gaps <= 180
 		# deg each the COMPOSED basis motion caps at ~53.2 deg/tick (observed 55.3 at sweep entry from a
-		# leftover upside-down basis, same magnitude on the old code's continuous slerps). The only snap
-		# branch fires for gaps > 161.9 deg and jumps >= that angle, so 60 deg/tick separates continuous
-		# blending from every snap path with a wide margin.
+		# leftover upside-down basis, same magnitude on the old code's continuous slerps). C23 verdict:
+		# the 60 deg/tick threshold is EMPIRICAL only - near-parallel projection/normalization can
+		# amplify small vector changes into large basis rotation, so no structural separation proof is
+		# claimed; it is a regression gate tuned above observed continuous motion.
 		hero.sprint = false
 		var last_q: Quaternion = hero.model.global_transform.basis.get_rotation_quaternion()
 		var snap := false
@@ -299,8 +304,9 @@ func _ready() -> void:
 				last_q = q
 			print("TRANSMAX st=", s, " max_deg=", snapped(smax, 0.01), " tick=", stick)
 		cases.append("transition-sweep" + (" FAIL" if snap else ""))
-		# 7. regression (reproduces the real defect): previous up denormalized + near-parallel face -
-		# old code fed a denormalized axis into Basis.looking_at's parallel fallback (engine error)
+		# 7. regression pin crafted from the observed defect inputs (previous up denormalized +
+		# near-parallel face). C23 verdict: it does NOT fail the old code path, so it is a
+		# regression pin only, not a reproduction of the defect - no reproduction claim is made.
 		reset.call()
 		hero.st = Hero.St.GROUND; hero.sprint = false; hero.velocity = Vector3.ZERO
 		var d := Vector3(-0.999307, 0.0, 0.000012)
@@ -318,10 +324,12 @@ func _ready() -> void:
 		cases.append("nan-face")
 		hero._orient(0.016)
 		if not _basis_sane(hero.model.global_transform.basis): fails += 1; cases[-1] += " FAIL"
+		reset.call()
 		hero.face = Vector3.ZERO
 		cases.append("zero-face")
 		hero._orient(0.016)
 		if not _basis_sane(hero.model.global_transform.basis): fails += 1; cases[-1] += " FAIL"
+		reset.call()
 		hero.face = Vector3(50.0, 0.0, 0.0)   # scaled input: length bounds must reject, not normalize-and-accept
 		cases.append("scaled-face")
 		hero._orient(0.016)
@@ -396,13 +404,19 @@ func _ready() -> void:
 		hero._orient(0.016)
 		if not _basis_sane(hero.model.global_transform.basis): fails += 1; cases[-1] += " FAIL"
 		# 15-16. accepted non-unit inputs are NORMALIZED before angular math (C23: the [0.5, 2]
-		# acceptance band must not leak magnitude into dot/axis calculations)
+		# acceptance band must not leak magnitude into dot/axis calculations). nonunit-face checks
+		# BRANCH SELECTION VIA RESULT (C23c): a 1.5-length face at 40 deg must take the slerp branch
+		# (dot = cos40 = 0.766 < 0.999) and move t*40 = 5.92 deg in one tick; unnormalized it reads
+		# dot 1.149 and takes the lerp branch, moving ~2.3 deg - the angle assertion separates them.
 		reset.call()
 		hero.face = Vector3(1.5, 0.0, 0.0)   # inside the band: accepted, must be normalized
+		hero.velocity = Vector3(cos(deg_to_rad(40.0)), 0.0, sin(deg_to_rad(40.0))) * 5.0   # dir at 40 deg
 		cases.append("nonunit-face")
 		hero._orient(0.016)
-		if not _basis_sane(hero.model.global_transform.basis) or abs(hero.face.length() - 1.0) > 0.01:
+		var fang := rad_to_deg(hero.face.angle_to(Vector3.RIGHT))
+		if not _basis_sane(hero.model.global_transform.basis) or abs(hero.face.length() - 1.0) > 0.01 or abs(fang - 5.92) > 0.5:
 			fails += 1; cases[-1] += " FAIL"
+		print("NONUNIT face_len=", snapped(hero.face.length(), 0.001), " angle_deg=", snapped(fang, 0.01), " expect=5.92")
 		reset.call()
 		var bx2 := Vector3.RIGHT * 1.6
 		var by2 := Vector3.UP * 1.6
@@ -526,6 +540,16 @@ func _unhandled_input(ev: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if ev is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_look(ev.relative * 0.0035)
+
+var _draw_idx := 0
+func _on_frame_post_draw() -> void:
+	# QA-only (C23c): synchronized post-draw guard capture. Each saved frame is a genuinely
+	# rendered frame; the GUARDSHOT line pairs it with the physics tick and pose it shows.
+	_draw_idx += 1
+	if hero != null and hero.guard_shots > 0:
+		hero.guard_shots -= 1
+		get_viewport().get_texture().get_image().save_png("/tmp/qa/gdraw_%d_tick%d.png" % [_draw_idx, hero._orient_frames])
+		print("GUARDSHOT draw=", _draw_idx, " tick=", hero._orient_frames, " st=", hero.st, " q=", hero.model.global_transform.basis.get_rotation_quaternion())
 
 func _on_mute() -> void:
 	var m := synth.toggle_mute()
