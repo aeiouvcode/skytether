@@ -13,8 +13,8 @@ var kn := [null, null]   # knee pivots
 var phase := 0.0
 var tgt := {}
 
-var m_dark := U.mat(Color(0.08, 0.09, 0.11), 0.45, 0.2)
-var m_teal := U.mat(Color(0.04, 0.5, 0.52), 0.35, 0.3)
+var m_dark := U.mat(Color(0.08, 0.09, 0.11), 0.62, 0.15)   # C24: cloth-like suit, matte
+var m_teal := U.mat(Color(0.04, 0.5, 0.52), 0.28, 0.72)   # C24: metallic panels catch the sun vs the suit
 var m_amber := U.emissive(Color(1.0, 0.6, 0.12), 1.2)
 var m_visor := U.emissive(Color(1.0, 0.72, 0.3), 2.5)
 
@@ -45,6 +45,9 @@ func _ready() -> void:
 	_part(torso, U.box(Vector3(0.05, 0.16, 0.02)), m_amber, Vector3(-0.045, 0.43, -0.14), Vector3(0, 0, 0.6))
 	_part(torso, U.box(Vector3(0.05, 0.16, 0.02)), m_amber, Vector3(0.045, 0.43, -0.14), Vector3(0, 0, -0.6))
 	_part(torso, U.box(Vector3(0.04, 0.4, 0.05)), m_teal, Vector3(0, 0.36, 0.12))
+	# C24: spine fin - chase-cam readability from behind/above in swing (the dominant gameplay view)
+	_part(torso, U.box(Vector3(0.03, 0.34, 0.09)), m_teal, Vector3(0, 0.42, 0.16), Vector3(-0.12, 0, 0))
+	_part(torso, U.box(Vector3(0.02, 0.1, 0.05)), m_amber, Vector3(0, 0.6, 0.17), Vector3(-0.12, 0, 0))
 	head = _pivot(torso, Vector3(0, 0.66, 0))
 	_part(head, U.sph(0.125, 14, 8), m_dark, Vector3(0, 0.1, 0))
 	_part(head, U.box(Vector3(0.2, 0.045, 0.06)), m_visor, Vector3(0, 0.12, -0.1))
@@ -52,7 +55,9 @@ func _ready() -> void:
 	for s in 2:
 		var sx := -1.0 if s == 0 else 1.0
 		sh[s] = _pivot(torso, Vector3(0.23 * sx, 0.54, 0))
-		_part(sh[s], U.sph(0.09, 10, 6), m_teal, Vector3.ZERO)
+		# C24: angled graphite pauldron instead of a sphere - wider top, V-taper silhouette read
+		_part(sh[s], U.box(Vector3(0.2, 0.09, 0.24)), m_dark, Vector3(0.04 * sx, 0.03, 0), Vector3(0, 0, -0.35 * sx))
+		_part(sh[s], U.box(Vector3(0.14, 0.03, 0.18)), m_teal, Vector3(0.05 * sx, 0.08, 0), Vector3(0, 0, -0.35 * sx))
 		_part(sh[s], U.caps(0.065, 0.32), m_dark, Vector3(0, -0.15, 0))
 		el[s] = _pivot(sh[s], Vector3(0, -0.3, 0))
 		_part(el[s], U.caps(0.055, 0.3), m_teal, Vector3(0, -0.13, 0))

@@ -275,9 +275,9 @@ func _ready() -> void:
 		reset.call()
 		# snaps. C23: the metric is the FULL-orientation quaternion angle per tick (covers yaw/roll, not
 		# just the up axis), with per-state maxima tied to tick IDs. Threshold reasoning: face and up each
-		# blend at most t = 1-exp(-10*0.016) = 0.148 of their remaining gap per tick, so with gaps <= 180
-		# deg each the COMPOSED basis motion caps at ~53.2 deg/tick (observed 55.3 at sweep entry from a
-		# leftover upside-down basis, same magnitude on the old code's continuous slerps). C23 verdict:
+		# blend at most t = 1-exp(-10*0.016) = 0.148 of their remaining gap per tick (observed sweep
+		# entry maximum 55.3 deg at 0.017 dt, same magnitude on the old code's continuous slerps).
+		# C23 verdict:
 		# the 60 deg/tick threshold is EMPIRICAL only - near-parallel projection/normalization can
 		# amplify small vector changes into large basis rotation, so no structural separation proof is
 		# claimed; it is a regression gate tuned above observed continuous motion.
