@@ -162,41 +162,12 @@ func _ready() -> void:
 		start = Vector3(city.line(4), 26.0, city.line(8) - 30.0)
 		hero.velocity = Vector3(0, 2, -22)
 	elif demo_door:
-		# QA vantage: nearest masonry entrance bay to the default start; selection is CPU-reproducible
-		# (door_unit stored per building at build time; shader rule: mod(unit,7) == floor(cust.g*7))
-		var origin := Vector2(city.line(4), city.line(6))
-		var best_d := 1.0e9
-		var door_pos := Vector3.ZERO
-		var door_n := Vector3.FORWARD
-		for b in city.buildings:
-			if int(b.get("style", 3)) == 3 or not b.has("door_unit"):
-				continue
-			var chosen := float(b["door_unit"])
-			var r: Rect2 = b["rect"]
-			for face in 4:
-				var horiz: bool = face < 2   # +-x faces: u runs along z
-				var u0: float = r.position.y if horiz else r.position.x
-				var u1: float = r.end.y if horiz else r.end.x
-				var k := int(ceil(u0 / 6.5))
-				var k1 := int(floor(u1 / 6.5)) - 1
-				while k <= k1 and fposmod(float(k), 7.0) != chosen:
-					k += 1
-				if k > k1:
-					continue
-				var um := (float(k) + 0.5) * 6.5
-				var dp := Vector3(r.end.x, 0.0, um) if face == 0 else (Vector3(r.position.x, 0.0, um) if face == 1 else (Vector3(um, 0.0, r.end.y) if face == 2 else Vector3(um, 0.0, r.position.y)))
-				var dd := Vector2(dp.x, dp.z).distance_to(origin)
-				if dd < best_d:
-					best_d = dd
-					door_pos = dp
-					door_n = Vector3([1.0, -1.0, 0.0, 0.0][face], 0.0, [0.0, 0.0, 1.0, -1.0][face])
-		if best_d > 9.0e8:
-			push_warning("--door: no entrance bay found on any masonry face")
-			start = Vector3(city.line(4) + 9.0, 0.3, city.line(5) + 12.0)
-		else:
-			print("DOOR at ", door_pos, " n=", door_n, " d=", snappedf(best_d, 0.1))
-			start = door_pos + door_n * 5.0 + Vector3(door_n.z, 0.0, -door_n.x) * 2.5 + Vector3(0.0, 0.3, 0.0)   # lateral offset so the hero does not occlude the door
-			door_yaw = atan2(door_n.x, door_n.z)
+		# C29 production-selected physical hardware location, same point used by QA.
+		var door_pos: Vector3 = city.entrance_pos
+		var door_n: Vector3 = city.entrance_normal
+		start = door_pos + door_n * 5.0 + Vector3(door_n.z, 0.0, -door_n.x) * 2.5 + Vector3(0.0, 0.3, 0.0)
+		door_yaw = atan2(door_n.x, door_n.z)
+
 	elif demo_street or demo_foot:
 		start = Vector3(city.line(4) + 9.0, 0.3, city.line(5) + 12.0)   # sidewalk just short of an intersection, so red-phase car queues sit in frame
 	elif demo_duo:

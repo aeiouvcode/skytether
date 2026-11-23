@@ -19,6 +19,8 @@ var district_fog: Array = []
 const DISTRICTS := ["ASHFORD", "MERIDIAN", "LOWBRIDGE", "KILN YARDS"]
 const DISTRICT_TAG := ["Old stone quarter", "Glass downtown", "Brick lowrise", "Warehouse yards"]
 
+var entrance_pos := Vector3.ZERO
+var entrance_normal := Vector3.FORWARD
 var body: StaticBody3D
 
 static func district_of(p: Vector3) -> int:
@@ -40,6 +42,7 @@ func build() -> void:
 	park_rect = pr.merge(block_rect(park_block.x, park_block.y + 1))
 	_ground()
 	_blocks()
+	_entrance_hardware()
 	_park()
 	_street_trees_and_props()
 	_skyline()
@@ -436,3 +439,42 @@ func lanes() -> Array:
 		if k != no_traffic_z_line:
 			out.append([0, line(k)])
 	return out
+
+# C29 one production entrance gets physical pull hardware. No recess/collision change.
+func _entrance_hardware() -> void:
+	var origin := Vector2(line(4), line(6))
+	var best := INF
+	var tangent := Vector3.RIGHT
+	for b in buildings:
+		if int(b.get("style",3)) == 3 or not b.has("door_unit"): continue
+		var r: Rect2 = b["rect"]
+		for face in 4:
+			var along_z := face < 2
+			var u0: float = r.position.y if along_z else r.position.x
+			var u1: float = r.end.y if along_z else r.end.x
+			var k := int(ceil(u0/6.5))
+			var end := int(floor(u1/6.5))-1
+			while k <= end and fposmod(float(k),7.0) != float(b["door_unit"]): k += 1
+			if k > end: continue
+			var u := (float(k)+0.5)*6.5
+			var p := Vector3(r.end.x,0,u) if face == 0 else (Vector3(r.position.x,0,u) if face == 1 else (Vector3(u,0,r.end.y) if face == 2 else Vector3(u,0,r.position.y)))
+			var distance := Vector2(p.x,p.z).distance_to(origin)
+			if distance < best:
+				best = distance
+				entrance_pos = p
+				entrance_normal = Vector3([1.0,-1.0,0.0,0.0][face],0,[0.0,0.0,1.0,-1.0][face])
+				tangent = Vector3.BACK if along_z else Vector3.RIGHT
+	assert(is_finite(best), "no eligible entrance")
+	var parts := []
+	for side in [-1.0,1.0]:
+		# Shader split is u=.55, while entrance_pos is the unit midpoint .5.
+		var base: Vector3 = entrance_pos + tangent * (0.325 + side * 0.24)
+		parts.append([U.box(Vector3(0.065,0.7,0.065)),Transform3D(Basis.IDENTITY,base + Vector3.UP*1.45 + entrance_normal*0.16),0])
+		for y in [1.15,1.75]:
+			var size := Vector3(0.07,0.06,0.16) if abs(entrance_normal.z)>0.5 else Vector3(0.16,0.06,0.07)
+			parts.append([U.box(size),Transform3D(Basis.IDENTITY,base + Vector3.UP*y + entrance_normal*0.085),0])
+	var item := MeshInstance3D.new()
+	item.name = "entrance_pull_hardware"
+	item.mesh = U.merge(parts,[U.mat(Color(0.78,0.62,0.32),0.28,0.75)])
+	add_child(item)
+	if "--door" in OS.get_cmdline_user_args(): print("ENTRANCE hardware_boxes=6 surfaces=1 triangles=72 pos=",entrance_pos," normal=",entrance_normal)
