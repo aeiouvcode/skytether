@@ -14,6 +14,7 @@ signal landed(speed: float)
 signal web_fired
 
 var st := St.AIR
+var orient_log := false   # QA-only (C22): print ORIENTGUARD when a sanitizer branch fires
 var cam_yaw := 0.0
 var input_dir := Vector2.ZERO   # x = right, y = forward
 var swing_held := false
@@ -285,6 +286,18 @@ func _wall(dt: float) -> void:
 		st = St.GROUND
 		wall_cool = 0.5
 
+func _dir_blend(a: Vector3, b: Vector3, t: float) -> Vector3:
+	# C22: Vector3.slerp's internal axis (a x b) is ill-conditioned for near-parallel inputs and
+	# Godot 4.5 rejects the denormalized axis in set_axis_angle - lerp there, slerp in the
+	# well-conditioned band, snap when antiparallel (matches the previous face behavior).
+	var d := a.dot(b)
+	if d > 0.999:
+		return a.lerp(b, t).normalized()
+	if d > -0.95:
+		return a.slerp(b, t).normalized()
+	if orient_log: print("ORIENTGUARD blend-antiparallel-snap st=", st, " a=", a, " b=", b)
+	return b
+
 func _orient(dt: float) -> void:
 	var up := Vector3.UP
 	var dir := face
@@ -307,14 +320,50 @@ func _orient(dt: float) -> void:
 				dir = hv.normalized()
 			elif w.length() > 0.2:
 				dir = w.normalized()
-	if dir.length() < 0.1:
+	# C22: sanitize every input before Basis.looking_at - it engine-errors on denormalized or
+	# near-parallel axes. Guaranteed: finite, unit-length dir/up, nondegenerate cross product,
+	# or we keep the previous pose for this frame.
+	if not dir.is_finite() or dir.length() < 0.1:
+		if orient_log: print("ORIENTGUARD dir-sanitize st=", st, " dir=", dir)
 		dir = face
-	face = face.slerp(dir, 1.0 - exp(-10.0 * dt)).normalized() if face.dot(dir) > -0.95 else dir
-	var cur_up := model.global_transform.basis.y.slerp(up, 1.0 - exp(-10.0 * dt)).normalized()
-	var fdir := face.slide(cur_up).normalized()
-	if fdir.length() < 0.1:
-		fdir = face
-	model.global_transform.basis = Basis.looking_at(fdir, cur_up)
+	if not up.is_finite() or up.length() < 0.1:
+		if orient_log: print("ORIENTGUARD up-sanitize st=", st, " up=", up)
+		up = Vector3.UP
+	up = up.normalized()
+	var t := 1.0 - exp(-10.0 * dt)
+	face = _dir_blend(face, dir, t)
+	if not face.is_finite() or face.length() < 0.5:
+		face = dir
+	var prev_y: Vector3 = model.global_transform.basis.y
+	var cur_up: Vector3 = _dir_blend(prev_y, up, t)
+	if orient_log and prev_y.dot(up) <= -0.95: print("ORIENTGUARD up-antiparallel-snap st=", st, " prev_y=", prev_y, " up=", up)
+	if not cur_up.is_finite() or cur_up.length() < 0.5:
+		if orient_log: print("ORIENTGUARD up-slerp-sanitize st=", st, " cur_up=", cur_up)
+		cur_up = up
+	cur_up = cur_up.normalized()
+	var fdir := face.slide(cur_up)
+	if not fdir.is_finite() or fdir.length() < 0.2:
+		# face ~parallel to up: derive a guaranteed-perpendicular fallback from cur_up
+		if orient_log: print("ORIENTGUARD fdir-parallel-fallback st=", st, " face=", face, " cur_up=", cur_up, " slide_len=", fdir.length() if fdir.is_finite() else -1.0)
+		fdir = cur_up.cross(Vector3.FORWARD)
+		if fdir.length() < 0.2:
+			fdir = cur_up.cross(Vector3.RIGHT)
+		if not fdir.is_finite() or fdir.length() < 0.2:
+			if orient_log: print("ORIENTGUARD keep-pose st=", st)
+			return   # keep the previous pose this frame rather than feed looking_at garbage
+	fdir = fdir.normalized()
+	var xchk := cur_up.cross(fdir)
+	if not xchk.is_finite() or xchk.length() < 0.1:
+		if orient_log: print("ORIENTGUARD cross-keep-pose st=", st)
+		return   # nondegenerate cross check: keep previous pose
+	# C22: build the basis explicitly - Basis.looking_at's internal fallback passes a
+	# denormalized axis to set_axis_angle under Godot 4.5's tightened is_normalized() check
+	# (observed 385 engine errors in one demo run with otherwise-sane inputs).
+	# Same convention as looking_at: model faces -Z, so z = -fdir.
+	var zb := -fdir
+	var xb := cur_up.cross(zb).normalized()
+	var yb := zb.cross(xb).normalized()
+	model.global_transform.basis = Basis(xb, yb, zb)
 	var rise := 0.0
 	if st == St.SWING:
 		rise = velocity.y / 20.0

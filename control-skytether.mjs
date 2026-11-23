@@ -191,6 +191,21 @@ function loadreport(args) {
   return { ok: true, state: st };
 }
 
+function orienttest(args) {
+  // launches the game with --orienttest: degenerate-input _orient cases; PASS requires a sane
+  // orthonormal basis after every case, 0 script/axis errors, and a clean child exit.
+  const r = run(GODOT, ['--headless', '--path', PROJ, '--', '--orienttest'], { timeout: 60000 });
+  if (r.status !== 0 || r.signal)
+    fail('ENGINE_EXIT', `orienttest engine did not exit cleanly: status=${r.status} signal=${r.signal}`);
+  const text = r.stdout + r.stderr;
+  const errs = text.split('\n').filter(l => /SCRIPT ERROR|Parse Error|must be normalized/.test(l));
+  if (errs.length > 0) fail('SCRIPT_ERRORS', errs.slice(0, 3).join(' | '));
+  const line = text.split('\n').find(l => l.startsWith('ORIENTTEST '));
+  if (!line) fail('NO_ORIENTTEST', 'game produced no ORIENTTEST line - run died early or instrumentation missing');
+  if (!line.startsWith('ORIENTTEST PASS')) fail('ORIENTTEST_FAIL', line);
+  return { ok: true, result: line };
+}
+
 function interact(args) {
   const frames = parseInt(argVal(args, '--frames', '60'), 10);
   if (hasFlag(args, '--dry-run')) {
@@ -215,6 +230,7 @@ try {
   else if (cmd === 'interact') out(interact(argv.slice(1)));
   else if (cmd === 'bench') out(bench(argv.slice(1)));
   else if (cmd === 'loadreport') out(loadreport(argv.slice(1)));
+  else if (cmd === 'orienttest') out(orienttest(argv.slice(1)));
   else fail('UNKNOWN_COMMAND', `no such subcommand: ${cmd}`);
 } catch (e) {
   // CLI boundary handler: the single sanctioned catch. Typed errors keep their code.

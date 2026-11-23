@@ -11,6 +11,7 @@ var hud: Hud
 var pad: TouchPad
 var yaw := 0.0
 var door_yaw := 0.0
+var hero_orient_log := false
 var pitch := -0.22
 var manual_t := 0.0
 var touch_mode := false
@@ -65,6 +66,8 @@ func _ready() -> void:
 	demo_foot = "--foot" in args
 	demo_duo = "--duo" in args
 	demo_door = "--door" in args
+	if "--orientlog" in args:
+		hero_orient_log = true
 	if "--peds" in args:
 		demo_street = true   # CLI --extra carries a single flag; --peds implies the street vantage
 	for a in args:
@@ -137,6 +140,7 @@ func _ready() -> void:
 	if (demo_street or demo_foot) and "--peds" in args:
 		traffic.qa_peds_near(city.line(4), city.line(5) + 12.0)
 	hero = Hero.new()
+	hero.orient_log = hero_orient_log
 	add_child(hero)
 	hero.landed.connect(_on_landed)
 	synth = Synth.new()
@@ -216,7 +220,76 @@ func _ready() -> void:
 		print("LOADREPORT " + JSON.stringify({"xp": xp, "crimes": crimes_stopped, "synced": synced}))
 		get_tree().quit()
 		return
+	if "--orienttest" in args:
+		# QA-only (C22): drive hero._orient with degenerate inputs; assert a finite orthonormal
+		# basis after every case. Exits nonzero on any failure so the CLI can assert rc==0.
+		var fails := 0
+		var cases: Array = []
+		# 1. ground, zero velocity, no input: dir falls back to face (baseline)
+		hero.st = Hero.St.GROUND; hero.velocity = Vector3.ZERO; hero.face = Vector3.FORWARD
+		cases.append("ground-zero")
+		hero._orient(0.016)
+		if not _basis_sane(hero.model.global_transform.basis): fails += 1; cases[-1] += " FAIL"
+		# 2. face parallel to up: slide projection is zero, exercises the perpendicular fallback
+		hero.face = Vector3.UP; hero.velocity = Vector3.ZERO
+		cases.append("parallel-face-up")
+		hero._orient(0.016)
+		if not _basis_sane(hero.model.global_transform.basis): fails += 1; cases[-1] += " FAIL"
+		# 3. previous basis antiparallel to target up: slerp midpoint is degenerate, exercises the snap
+		hero.face = Vector3.FORWARD
+		hero.model.global_transform.basis = Basis.from_euler(Vector3(PI, 0.0, 0.0))
+		cases.append("antiparallel-up")
+		hero._orient(0.016)
+		if not _basis_sane(hero.model.global_transform.basis): fails += 1; cases[-1] += " FAIL"
+		# 4. swing with anchor just below chest: target up ~ -UP (antiparallel swing), zero horizontal speed
+		hero.st = Hero.St.SWING; hero.velocity = Vector3.ZERO; hero.anchor = hero.chest() + Vector3(0.0, -0.5, 0.0)
+		cases.append("swing-inverted-up")
+		hero._orient(0.016)
+		hero._orient(0.016)   # second tick: previous basis now near the inverted up
+		if not _basis_sane(hero.model.global_transform.basis): fails += 1; cases[-1] += " FAIL"
+		# 5. wall with vertical wall normal + sprint rise: up becomes parallel to the wall-slide dir
+		hero.st = Hero.St.WALL; hero.wall_n = Vector3.UP; hero.sprint = true; hero.velocity = Vector3(0.0, 5.0, 0.0)
+		cases.append("wall-vertical-normal")
+		hero._orient(0.016)
+		if not _basis_sane(hero.model.global_transform.basis): fails += 1; cases[-1] += " FAIL"
+		# 6. transition sweep: ground -> swing -> wall -> ground with ordinary inputs, watching for pose snaps
+		hero.sprint = false
+		var last_b: Basis = hero.model.global_transform.basis
+		var snap := false
+		for s in [Hero.St.GROUND, Hero.St.SWING, Hero.St.WALL, Hero.St.GROUND]:
+			hero.st = s
+			hero.wall_n = Vector3.RIGHT if s == Hero.St.WALL else Vector3.ZERO
+			hero.anchor = hero.chest() + Vector3(2.0, 6.0, 1.0)
+			hero.velocity = Vector3(6.0, 1.0, 0.0)
+			for i in 30:
+				hero._orient(0.016)
+				var b: Basis = hero.model.global_transform.basis
+				if not _basis_sane(b): fails += 1; snap = true
+				elif (b.y - last_b.y).length() > 1.2: snap = true   # >~74-degree up-axis jump in one tick
+				last_b = b
+		cases.append("transition-sweep" + (" FAIL" if snap else ""))
+		# 7. regression (reproduces the real defect): previous up denormalized + near-parallel face -
+		# old code fed a denormalized axis into Basis.looking_at's parallel fallback (engine error)
+		hero.st = Hero.St.GROUND; hero.sprint = false; hero.velocity = Vector3.ZERO
+		var d := Vector3(-0.999307, 0.0, 0.000012)
+		var bx := d.cross(Vector3.UP).normalized()
+		hero.model.global_transform.basis = Basis(bx, d, bx.cross(d).normalized())
+		hero.face = d
+		cases.append("denormalized-prev-parallel")
+		hero._orient(0.016)
+		if not _basis_sane(hero.model.global_transform.basis): fails += 1; cases[-1] += " FAIL"
+		print("ORIENTTEST " + ("PASS" if fails == 0 and not snap else "FAIL") + " cases=" + ", ".join(cases))
+		get_tree().quit(0 if fails == 0 and not snap else 1)
+		return
 	_resized()
+
+func _basis_sane(b: Basis) -> bool:
+	# QA-only (C22 orienttest): finite, unit axes, mutually orthogonal within 1%
+	if not (b.x.is_finite() and b.y.is_finite() and b.z.is_finite()):
+		return false
+	if abs(b.x.length() - 1.0) > 0.01 or abs(b.y.length() - 1.0) > 0.01 or abs(b.z.length() - 1.0) > 0.01:
+		return false
+	return abs(b.x.dot(b.y)) <= 0.01 and abs(b.y.dot(b.z)) <= 0.01 and abs(b.x.dot(b.z)) <= 0.01
 
 func _resized() -> void:
 	var win := get_window()
