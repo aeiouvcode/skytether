@@ -548,7 +548,7 @@ func _camera() -> void:
 	if replay_path != "":
 		var rec: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(replay_path))
 		replay_samples = rec["samples"]
-		assert(replay_samples.size() == 14)
+		assert(replay_samples.size() >= 14 and replay_samples.size() <= 120)
 		var hierarchy := {}
 		hero._motion_nodes(hero.model, hero, hierarchy)
 		hero._motion_nodes(hero.rope, hero, hierarchy)

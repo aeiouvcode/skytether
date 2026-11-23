@@ -210,25 +210,27 @@ function motion(args) {
     return {ok:true,log,records};
   }
   const shots = text.split('\n').filter(l=>l.startsWith('REPLAYSHOT '));
-  if(shots.length!==14) fail('BAD_SAMPLE_COUNT',`expected 14 actual poses, got ${shots.length}`);
+
   const sample = JSON.parse(readFileSync(input,'utf8'));
+  const count=sample.samples.length;
+  if(shots.length!==count) fail('BAD_SAMPLE_COUNT',`expected ${count}, got ${shots.length}`);
   if(sample.samples[1].tick!==sample.event_tick) fail('EVENT_PLACEMENT','event not at sample 1');
-  for(let i=1;i<14;i++) if(sample.samples[i].tick!==sample.samples[i-1].tick+1) fail('NONCONSECUTIVE_TICKS','record ticks not consecutive');
+  for(let i=1;i<count;i++) if(sample.samples[i].tick!==sample.samples[i-1].tick+1) fail('NONCONSECUTIVE_TICKS','record ticks not consecutive');
   const actual=text.split('\n').filter(l=>l.startsWith('REPLAYACTUAL ')).map(l=>JSON.parse(l.slice(13)));
-  if(actual.length!==14) fail('POSE_COUNT','missing actual pose data');
+  if(actual.length!==count) fail('POSE_COUNT','missing actual pose data');
   function equal(a,b) {
     if(typeof a==='number') return typeof b==='number' && Number.isFinite(b) && Math.abs(a-b)<0.00001;
     if(a===null || typeof a!=='object') return a===b;
     return b && Object.keys(a).length===Object.keys(b).length && Object.keys(a).every(k=>equal(a[k],b[k]));
   }
-  for(let i=0;i<14;i++) for(const k of ['hero','camera','nodes']) if(!equal(sample.samples[i][k],actual[i][k])) fail('POSE_MISMATCH',`sample ${i} ${k}`);
+  for(let i=0;i<count;i++) for(const k of ['hero','camera','nodes']) if(!equal(sample.samples[i][k],actual[i][k])) fail('POSE_MISMATCH',`sample ${i} ${k}`);
   const files = shots.map((line,i)=>{
     if(Number(line.match(/tick=([0-9.]+)/)[1])!==sample.samples[i].tick) fail('TICK_MISMATCH',line);
     const path=join(output,`actual_${String(i).padStart(2,'0')}.png`);
     return {path,sha256:sha256(path)};
   });
-  if(new Set(files.map(f=>f.sha256)).size!==14) fail('DUPLICATE_SAMPLES','actual-pose playback has duplicate rendered images');
-  return {ok:true,log,event_tick:sample.event_tick,first_tick:sample.samples[0].tick,last_tick:sample.samples[13].tick,files};
+  if(new Set(files.map(f=>f.sha256)).size!==count) fail('DUPLICATE_SAMPLES','actual-pose playback has duplicate rendered images');
+  return {ok:true,log,event_tick:sample.event_tick,first_tick:sample.samples[0].tick,last_tick:sample.samples[count-1].tick,files};
 }
 
 function orienttest(args) {

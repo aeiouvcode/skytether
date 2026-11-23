@@ -530,6 +530,8 @@ func _rope_visual(dt: float) -> void:
 
 # C25 actual-pose recorder. No physics reconstruction: stores articulated local transforms,
 # hero world transform and camera from the same completed physics tick.
+var motion_target_error := 0.0
+var motion_cap_deg := 0.0
 var fallback_recovering := false
 var fallback_recovery_ticks := 0
 var motion_guard := false
@@ -545,20 +547,20 @@ func _record_motion_tick(dt: float) -> void:
 	var nodes := {}
 	_motion_nodes(model, self, nodes)
 	_motion_nodes(rope, self, nodes)
-	var sample := {"tick": _orient_frames, "st": st, "dt": dt, "hero": _xf_values(global_transform), "nodes": nodes}
+	var sample := {"recovering": fallback_recovering, "target_error_deg": motion_target_error, "cap_deg": motion_cap_deg, "tick": _orient_frames, "st": st, "dt": dt, "hero": _xf_values(global_transform), "nodes": nodes}
 	if cam_ref != null: sample["camera"] = _xf_values(cam_ref.global_transform)
 	if motion_guard and not motion_previous.is_empty():
 		motion_pending.append({"event_tick": _orient_frames, "samples": [motion_previous.duplicate(true)]})
 	for event in motion_pending:
 		event["samples"].append(sample.duplicate(true))
-		if event["samples"].size() == 14:
+		if event["samples"].size() == 60:
 			var path := "/tmp/qa/motion_%d.json" % event["event_tick"]
 			var file := FileAccess.open(path, FileAccess.WRITE)
 			assert(file != null, "motion recording cannot open output")
 			file.store_string(JSON.stringify(event))
 			file.close()
-			print("MOTIONREC event=", event["event_tick"], " samples=14 path=", path)
-	motion_pending = motion_pending.filter(func(e): return e["samples"].size() < 14)
+			print("MOTIONREC event=", event["event_tick"], " samples=60 path=", path)
+	motion_pending = motion_pending.filter(func(e): return e["samples"].size() < 60)
 	motion_guard = false
 	motion_previous = sample
 
@@ -568,6 +570,8 @@ func _continuous_fallback(previous: Basis, target: Basis, dt: float, triggered: 
 		fallback_recovery_ticks = 0
 		if orient_log: print("FALLBACKREC enter_tick=", _orient_frames + 1)
 	fallback_recovering = fallback_recovering or triggered
+	motion_target_error = 0.0
+	motion_cap_deg = rad_to_deg(deg_to_rad(720.0) * max(dt, 0.0))
 	if not fallback_recovering: return target
 	fallback_recovery_ticks += 1
 	if not (previous.is_finite() and abs(previous.determinant() - 1.0) < 0.01):
@@ -576,6 +580,7 @@ func _continuous_fallback(previous: Basis, target: Basis, dt: float, triggered: 
 	var a := previous.get_rotation_quaternion().normalized()
 	var b := target.get_rotation_quaternion().normalized()
 	var angle := a.angle_to(b)
+	motion_target_error = rad_to_deg(angle)
 	var cap: float = deg_to_rad(720.0) * max(dt, 0.0)
 	if angle <= cap or angle < 0.00001:
 		if orient_log: print("FALLBACKREC release_tick=", _orient_frames + 1, " ticks=", fallback_recovery_ticks)
