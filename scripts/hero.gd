@@ -308,6 +308,7 @@ func _mark_guard() -> void:
 	if not orient_log:
 		return
 	print("ORIENTCTX pre frame=", _orient_frames, " st=", _prev_st, " q=", _prev_q)
+	get_viewport().get_texture().get_image().save_png("/tmp/qa/guard_pre_f%d.png" % _orient_frames)
 	_ctx_dump = 4
 
 func _rot_step(a: Vector3, b: Vector3, max_rad: float, spin_ref: Vector3) -> Vector3:
@@ -349,19 +350,32 @@ func _orient(dt: float) -> void:
 			dir = -wall_n
 			# body leans into the wall; feet on the facade while wall-running
 			up = (Vector3.UP * 0.35 + wall_n * 0.94).normalized() if (sprint and velocity.y > 4.0) else Vector3.UP
-			if up != Vector3.UP:
-				dir = Vector3.UP.slide(up).normalized()
 		St.SWING:
 			if hv.length() > 1.0:
 				dir = hv.normalized()
 			up = (anchor - chest()).normalized().lerp(Vector3.UP, 0.35).normalized()
-			dir = dir.slide(up).normalized()
 		_:
 			var w := wish()
 			if hv.length() > 1.0:
 				dir = hv.normalized()
 			elif w.length() > 0.2:
 				dir = w.normalized()
+	# C23 order fix (critic finding): validate up BEFORE any slide consumes it - the old order
+	# slid dir against the raw branch up, so a NaN up emitted a "normal must be normalized"
+	# engine diagnostic mid-frame even though the later sanitation recovered the basis.
+	if not _valid_dir(up):
+		if orient_log: print("ORIENTGUARD up-sanitize st=", st, " up=", up)
+		_mark_guard()
+		up = Vector3.UP
+	up = up.normalized()
+	# projections against the now-validated up (invalid lean-up reset to UP above skips the
+	# WALL lean projection, keeping -wall_n; the SWING slide can still zero dir, caught below)
+	match st:
+		St.WALL:
+			if up != Vector3.UP:
+				dir = Vector3.UP.slide(up).normalized()
+		St.SWING:
+			dir = dir.slide(up).normalized()
 	# C22/C23: sanitize every input before use - the old Basis.looking_at path engine-errored on
 	# denormalized or near-parallel axes. Guaranteed by construction below: finite, unit-length
 	# dir/up, a validated previous-up, and a nondegenerate cross product, or we keep the
@@ -372,11 +386,7 @@ func _orient(dt: float) -> void:
 		if orient_log: print("ORIENTGUARD dir-sanitize st=", st, " dir=", dir)
 		_mark_guard()
 		dir = face if _valid_dir(face) else Vector3.FORWARD
-	if not _valid_dir(up):
-		if orient_log: print("ORIENTGUARD up-sanitize st=", st, " up=", up)
-		_mark_guard()
-		up = Vector3.UP
-	up = up.normalized()
+	dir = dir.normalized()   # C23: accepted non-unit inputs are normalized BEFORE dot/axis math
 	var t := 1.0 - exp(-10.0 * dt)
 	if not _valid_dir(face):
 		if orient_log: print("ORIENTGUARD face-sanitize st=", st, " face=", face)
@@ -391,6 +401,7 @@ func _orient(dt: float) -> void:
 		if orient_log: print("ORIENTGUARD prevy-reset st=", st, " prev_y=", prev_y)
 		_mark_guard()
 		prev_y = Vector3.UP
+	prev_y = prev_y.normalized()   # C23: accepted non-unit previous-up normalized before the blend
 	# C23: the up path keeps the pre-C22 always-slerp CONTINUITY - no snapping. Near-parallel
 	# uses lerp (ill-conditioned slerp axis), the well-conditioned band slerps, and the
 	# antiparallel band takes a bounded-rate rot-step (<= t*180 deg/tick, same cap as slerp).
@@ -455,6 +466,7 @@ func _orient(dt: float) -> void:
 				print("ORIENTMAX st=", st, " deg=", snapped(deg, 0.01), " dt=", snapped(dt, 0.001), " frame=", _orient_frames)
 		if _ctx_dump > 0:
 			print("ORIENTCTX post frame=", _orient_frames, " st=", st, " q=", q, " ddeg=", snapped(deg, 0.01), " dt=", snapped(dt, 0.001))
+			get_viewport().get_texture().get_image().save_png("/tmp/qa/guard_post_f%d.png" % _orient_frames)
 			_ctx_dump -= 1
 		_prev_q = q
 		_prev_st = st

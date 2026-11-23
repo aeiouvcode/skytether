@@ -225,34 +225,50 @@ func _ready() -> void:
 		# basis after every case. Exits nonzero on any failure so the CLI can assert rc==0.
 		var fails := 0
 		var cases: Array = []
+		# C23: fixture reset between cases - sequential cases share hero state, so each case starts
+		# from a known fixture and a failure is attributable to that case alone
+		var reset := func() -> void:
+			hero.st = Hero.St.GROUND
+			hero.velocity = Vector3.ZERO
+			hero.face = Vector3.FORWARD
+			hero.sprint = false
+			hero.wall_n = Vector3.ZERO
+			hero.anchor = Vector3.ZERO
+			hero.model.global_transform.basis = Basis.IDENTITY
 		# 1. ground, zero velocity, no input: dir falls back to face (baseline)
+		reset.call()
 		hero.st = Hero.St.GROUND; hero.velocity = Vector3.ZERO; hero.face = Vector3.FORWARD
 		cases.append("ground-zero")
 		hero._orient(0.016)
 		if not _basis_sane(hero.model.global_transform.basis): fails += 1; cases[-1] += " FAIL"
 		# 2. face parallel to up: slide projection is zero, exercises the perpendicular fallback
+		reset.call()
 		hero.face = Vector3.UP; hero.velocity = Vector3.ZERO
 		cases.append("parallel-face-up")
 		hero._orient(0.016)
 		if not _basis_sane(hero.model.global_transform.basis): fails += 1; cases[-1] += " FAIL"
 		# 3. previous basis antiparallel to target up: slerp midpoint is degenerate, exercises the snap
+		reset.call()
 		hero.face = Vector3.FORWARD
 		hero.model.global_transform.basis = Basis.from_euler(Vector3(PI, 0.0, 0.0))
 		cases.append("antiparallel-up")
 		hero._orient(0.016)
 		if not _basis_sane(hero.model.global_transform.basis): fails += 1; cases[-1] += " FAIL"
 		# 4. swing with anchor just below chest: target up ~ -UP (antiparallel swing), zero horizontal speed
+		reset.call()
 		hero.st = Hero.St.SWING; hero.velocity = Vector3.ZERO; hero.anchor = hero.chest() + Vector3(0.0, -0.5, 0.0)
 		cases.append("swing-inverted-up")
 		hero._orient(0.016)
 		hero._orient(0.016)   # second tick: previous basis now near the inverted up
 		if not _basis_sane(hero.model.global_transform.basis): fails += 1; cases[-1] += " FAIL"
 		# 5. wall with vertical wall normal + sprint rise: up becomes parallel to the wall-slide dir
+		reset.call()
 		hero.st = Hero.St.WALL; hero.wall_n = Vector3.UP; hero.sprint = true; hero.velocity = Vector3(0.0, 5.0, 0.0)
 		cases.append("wall-vertical-normal")
 		hero._orient(0.016)
 		if not _basis_sane(hero.model.global_transform.basis): fails += 1; cases[-1] += " FAIL"
 		# 6. transition sweep: ground -> swing -> wall -> ground with ordinary inputs, watching for pose
+		reset.call()
 		# snaps. C23: the metric is the FULL-orientation quaternion angle per tick (covers yaw/roll, not
 		# just the up axis), with per-state maxima tied to tick IDs. Threshold reasoning: face and up each
 		# blend at most t = 1-exp(-10*0.016) = 0.148 of their remaining gap per tick, so with gaps <= 180
@@ -285,6 +301,7 @@ func _ready() -> void:
 		cases.append("transition-sweep" + (" FAIL" if snap else ""))
 		# 7. regression (reproduces the real defect): previous up denormalized + near-parallel face -
 		# old code fed a denormalized axis into Basis.looking_at's parallel fallback (engine error)
+		reset.call()
 		hero.st = Hero.St.GROUND; hero.sprint = false; hero.velocity = Vector3.ZERO
 		var d := Vector3(-0.999307, 0.0, 0.000012)
 		var bx := d.cross(Vector3.UP).normalized()
@@ -295,6 +312,7 @@ func _ready() -> void:
 		if not _basis_sane(hero.model.global_transform.basis): fails += 1; cases[-1] += " FAIL"
 		# 8-11. invalid-input coverage (C23): these FAIL on the pre-C22 code path (Basis.looking_at with
 		# NaN/zero/scaled inputs produces a broken basis), so unlike cases 1-7 they are falsifying.
+		reset.call()
 		hero.st = Hero.St.GROUND; hero.sprint = false; hero.velocity = Vector3.ZERO
 		hero.face = Vector3(NAN, 0.0, 0.0)
 		cases.append("nan-face")
@@ -310,12 +328,14 @@ func _ready() -> void:
 		var b8: Basis = hero.model.global_transform.basis
 		if not _basis_sane(b8): fails += 1; cases[-1] += " FAIL"
 		# invalid previous basis (NaN y-axis) must trigger the prev-up reset, not poison the blend
+		reset.call()
 		hero.face = Vector3.FORWARD
 		hero.model.global_transform.basis = Basis(Vector3.RIGHT, Vector3(0.0, NAN, 0.0), Vector3.BACK)
 		cases.append("nan-prev-basis")
 		hero._orient(0.016)
 		if not _basis_sane(hero.model.global_transform.basis): fails += 1; cases[-1] += " FAIL"
 		# NaN target up via swing anchor at infinity-offset: exercises up-sanitize
+		reset.call()
 		hero.st = Hero.St.SWING; hero.velocity = Vector3.ZERO
 		hero.anchor = hero.chest() + Vector3(NAN, 1.0, 0.0)
 		cases.append("nan-swing-up")
@@ -324,6 +344,7 @@ func _ready() -> void:
 		# 12. designed face reversal (pre-C22 behavior: antiparallel face target snaps instantly).
 		# The snap tick is exempt from the 30-deg rule by design; every later tick must be bounded
 		# and the basis must stay sane throughout.
+		reset.call()
 		hero.st = Hero.St.GROUND; hero.sprint = false
 		hero.face = Vector3.RIGHT; hero.velocity = Vector3(6.0, 0.0, 0.0)
 		hero._orient(0.016); hero._orient(0.016)
@@ -342,6 +363,7 @@ func _ready() -> void:
 		# 13. up reversal: swing anchor flips overhead -> below, so the target up reverses ~180 deg.
 		# C23 rot-step keeps this CONTINUOUS (unlike the C22 snap): with the face settled by a long
 		# warmup, the composed per-tick delta is the up motion alone and must stay <= 30 deg.
+		reset.call()
 		hero.st = Hero.St.SWING; hero.velocity = Vector3(0.0, 0.0, 6.0)
 		hero.anchor = hero.chest() + Vector3(0.0, 5.0, 0.0)
 		for i in 15:
@@ -361,6 +383,34 @@ func _ready() -> void:
 		print("UPREV max_deg=", snapped(upmax, 0.01), " tick=", uptick)
 		if upmax > 30.0: fails += 1
 		cases.append("up-reversal-continuity" + (" FAIL" if upmax > 30.0 else ""))
+		# 14. explicit Inf inputs (C23 gap: cases had NaN but no Inf)
+		reset.call()
+		hero.face = Vector3(INF, 0.0, 0.0)
+		cases.append("inf-face")
+		hero._orient(0.016)
+		if not _basis_sane(hero.model.global_transform.basis): fails += 1; cases[-1] += " FAIL"
+		reset.call()
+		hero.st = Hero.St.SWING; hero.velocity = Vector3.ZERO
+		hero.anchor = hero.chest() + Vector3(INF, 1.0, 0.0)
+		cases.append("inf-swing-up")
+		hero._orient(0.016)
+		if not _basis_sane(hero.model.global_transform.basis): fails += 1; cases[-1] += " FAIL"
+		# 15-16. accepted non-unit inputs are NORMALIZED before angular math (C23: the [0.5, 2]
+		# acceptance band must not leak magnitude into dot/axis calculations)
+		reset.call()
+		hero.face = Vector3(1.5, 0.0, 0.0)   # inside the band: accepted, must be normalized
+		cases.append("nonunit-face")
+		hero._orient(0.016)
+		if not _basis_sane(hero.model.global_transform.basis) or abs(hero.face.length() - 1.0) > 0.01:
+			fails += 1; cases[-1] += " FAIL"
+		reset.call()
+		var bx2 := Vector3.RIGHT * 1.6
+		var by2 := Vector3.UP * 1.6
+		hero.model.global_transform.basis = Basis(bx2, by2, bx2.cross(by2))   # prev-up length 1.6: accepted band
+		cases.append("nonunit-prev-up")
+		hero._orient(0.016)
+		var bnu: Basis = hero.model.global_transform.basis
+		if not _basis_sane(bnu): fails += 1; cases[-1] += " FAIL"
 		print("ORIENTTEST " + ("PASS" if fails == 0 and not snap else "FAIL") + " cases=" + ", ".join(cases))
 		get_tree().quit(0 if fails == 0 and not snap else 1)
 		return
