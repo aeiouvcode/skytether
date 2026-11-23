@@ -35,6 +35,7 @@ var runners: Array = []
 var drone: Node3D = null
 var bag: Node3D = null
 var demo_air := false
+var tree_view := ""
 var demo_car := false
 var qa_car_pos := Vector3.ZERO
 var demo_street := false   # QA-only: pinned roadside vantage for traffic/blob-shadow proof frames
@@ -64,8 +65,9 @@ func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	demo = "--demo" in args
 	demo_air = "--air" in args
+	tree_view = "park" if "--treepark" in args else ("street" if "--treestreet" in args else "")
 	demo_car = "--car" in args
-	demo_street = "--street" in args or demo_car
+	demo_street = "--street" in args or demo_car or tree_view != ""
 	demo_foot = "--foot" in args
 	demo_duo = "--duo" in args
 	demo_door = "--door" in args
@@ -103,6 +105,23 @@ func _ready() -> void:
 		for b in city.buildings:
 			var r: Rect2 = b["rect"]
 			print("PROBE x=", snappedf(r.get_center().x, 0.1), " z=", snappedf(r.get_center().y, 0.1), " d=", b["district"], " style=", b.get("style", -1), " h=", b["h"], " w=", snappedf(r.size.x, 0.1))
+		get_tree().quit()
+		return
+	if "--treeaudit" in args:
+		var rows := []
+		for node in city.find_children("*", "MultiMeshInstance3D", true, false):
+			var mm: MultiMesh = node.multimesh
+			var digest: int = 0
+			for i in mm.instance_count:
+				digest = hash([digest, mm.get_instance_transform(i)])
+			var tris := 0
+			for j in mm.mesh.get_surface_count():
+				var arrays: Array = mm.mesh.surface_get_arrays(j)
+				var indices = arrays[Mesh.ARRAY_INDEX]
+				tris += (indices.size() if indices != null else arrays[Mesh.ARRAY_VERTEX].size())/3
+			rows.append({"name":str(node.name),"instances":mm.instance_count,"triangles_each":tris,"transform_hash":digest})
+		print("TREEAUDIT " + JSON.stringify({"rng_state":str(city.rng.state),"rows":rows}))
+		set_process(false)
 		get_tree().quit()
 		return
 	if "--geomprobe" in args:
@@ -793,6 +812,14 @@ func _autopilot(dt: float) -> void:
 		hero.jump_pressed = true
 
 func _update_camera(dt: float) -> void:
+	if tree_view != "":
+		var trunks: MultiMeshInstance3D = city.get_node("mm_trunks_"+tree_view)
+		var center: Vector3 = trunks.multimesh.get_instance_transform(0).origin
+		cam.global_transform = Transform3D.IDENTITY
+		cam.global_position = center + Vector3(7.0,3.0,9.0)
+		cam.look_at(center+Vector3.UP*2.0,Vector3.UP)
+		cam.fov = 55.0
+		return
 	if demo_car:
 		cam.global_transform = Transform3D.IDENTITY
 		cam.global_position = qa_car_pos + Vector3(5.0, 2.6, 6.0)

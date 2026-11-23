@@ -99,7 +99,7 @@ function screenshot(args) {
       return { path: p, bytes, sha256: sha256(p) };
     });
     const digests = new Set(got.map(g => g.sha256));
-    if (digests.size !== got.length) fail('FRAME_DUPLICATE', 'identical digests across seq frames - capture is not live');
+    if (digests.size !== got.length && !['--treestreet','--treepark'].includes(extra)) fail('FRAME_DUPLICATE', 'identical digests across seq frames - capture is not live');
     let events = [];
     if (hasFlag(args, '--need-clear')) {
       for (const e of ['yank1', 'yank2', 'yank3', 'bagdown', 'clear']) {
@@ -110,7 +110,7 @@ function screenshot(args) {
         events.push({ path: p, bytes, sha256: sha256(p) });
       }
     }
-    return { ok: true, mode: 'seq', frames: got, events };
+    return { ok: true, mode: 'seq', static_tree_diagnostic: ['--treestreet','--treepark'].includes(extra), distinct_frames:digests.size, frames: got, events };
   }
   const frames = [60, 180, 300, 420];
   const got = [];
@@ -272,6 +272,7 @@ try {
   else if (cmd === 'interact') out(interact(argv.slice(1)));
   else if (cmd === 'bench') out(bench(argv.slice(1)));
   else if (cmd === 'loadreport') out(loadreport(argv.slice(1)));
+  else if (cmd === 'treeaudit') { const r=run(GODOT,['--headless','--path',PROJ,'--','--treeaudit']); const text=r.stdout+r.stderr; if(r.status!==0 || /SCRIPT ERROR|Parse Error|must be normalized/.test(text)) fail('TREEAUDIT_FAIL',text); const line=text.split('\n').find(l=>l.startsWith('TREEAUDIT ')); if(!line) fail('NO_TREEAUDIT',text); out({ok:true,...JSON.parse(line.slice(10))}); }
   else if (cmd === 'carstats') { const r=run(GODOT,['--headless','--path',PROJ,'--','--car','--loadreport']); const text=r.stdout+r.stderr; if(r.status!==0 || /SCRIPT ERROR|Parse Error|must be normalized/.test(text)) fail('CARSTATS_FAIL',text); const line=text.split('\n').find(l=>l.startsWith('CARSTATS ')); if(!line) fail('NO_CARSTATS',text); out({ok:true,result:line}); }
   else if (cmd === 'fallbacktest') { const r=run(GODOT,['--headless','--path',PROJ,'--','--fallbacktest']); const text=r.stdout+r.stderr; if(r.status!==0 || /SCRIPT ERROR|Parse Error|must be normalized/.test(text) || !text.includes('FALLBACKTEST PASS')) fail('FALLBACK_FAIL',text); out({ok:true,raw:text}); }
   else if (cmd === 'motion') out(motion(argv.slice(1)));

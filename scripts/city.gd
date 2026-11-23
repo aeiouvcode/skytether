@@ -274,8 +274,16 @@ func _trees(points: Array, scale_mul := 1.0, tag := "park") -> void:
 		trunks.multimesh.set_instance_transform(n, U.xf(p + Vector3(0, 1.8 * s, 0), Vector3(s, 3.6 * s, s)))
 		var col: Color = _tree_palette[rng.randi() % _tree_palette.size()]
 		for k in 4:
-			var o := Vector3(rng.randf_range(-1.1, 1.1), rng.randf_range(3.6, 5.6), rng.randf_range(-1.1, 1.1)) * s
-			blobs.append([p + o, rng.randf_range(1.3, 2.1) * s, col.lightened(rng.randf_range(-0.12, 0.1))])
+			# C30: preserve five RNG calls/order, correlate crown lobes instead of loose beads.
+			var rx := rng.randf_range(-1.1, 1.1)
+			var ry := rng.randf_range(3.6, 5.6)
+			var rz := rng.randf_range(-1.1, 1.1)
+			var radius := rng.randf_range(1.3, 2.1)
+			var shade := rng.randf_range(-0.12, 0.1)
+			var anchors := [Vector3(0,4.65,0),Vector3(-0.65,4.25,0.2),Vector3(0.55,4.35,0.35),Vector3(0.1,5.15,-0.35)]
+			var o: Vector3 = (anchors[k] + Vector3(rx*0.18,(ry-4.6)*0.18,rz*0.18)) * s
+			var r: float = (1.75 if k==0 else 1.45) + (radius-1.7)*0.2
+			blobs.append([p + o, r * s, col.lightened(shade*0.3)])
 	add_child(trunks)
 	var fi := U.mm(U.sph(1.0, 6, 4), blobs.size(), true)
 	fi.name = "mm_foliage_" + tag
