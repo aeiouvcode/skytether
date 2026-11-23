@@ -311,10 +311,32 @@ func _mark_guard() -> void:
 	if not orient_log:
 		return
 	print("ORIENTCTX pre tick=", _orient_frames, " st=", _prev_st, " q=", _prev_q)
+	# C25: dump the full pre-event state for the fixed-step replay (--replay consumes this):
+	# hero kinematics + facing/up state + world position, keyed by tick
+	var rec := {
+		"tick": _orient_frames, "st": st, "prev_st": _prev_st,
+		"pos": [global_position.x, global_position.y, global_position.z],
+		"vel": [velocity.x, velocity.y, velocity.z],
+		"face": [face.x, face.y, face.z],
+		"basis_q": [_prev_q.x, _prev_q.y, _prev_q.z, _prev_q.w],
+		"anchor": [anchor.x, anchor.y, anchor.z],
+		"wall_n": [wall_n.x, wall_n.y, wall_n.z],
+		"sprint": sprint,
+	}
+	if cam_ref != null:
+		var cq: Quaternion = cam_ref.global_transform.basis.get_rotation_quaternion()
+		var cp: Vector3 = cam_ref.global_position
+		rec["cam_q"] = [cq.x, cq.y, cq.z, cq.w]
+		rec["cam_pos"] = [cp.x, cp.y, cp.z]
+	var f := FileAccess.open("/tmp/qa/guard_state_%d.json" % _orient_frames, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(rec))
+		f.close()
 	_ctx_dump = 4
 	guard_shots = 5
 
 var guard_shots := 0   # QA-only (C23c): number of post-draw frames to capture around a guard event
+var cam_ref: Camera3D = null   # QA-only (C25): set by main so guard records carry the event camera
 
 func _rot_step(a: Vector3, b: Vector3, max_rad: float, spin_ref: Vector3) -> Vector3:
 	# C23: deterministic bounded-rate rotation for the near-antiparallel band where slerp's
