@@ -91,6 +91,7 @@ func _physics_process(dt: float) -> void:
 		velocity = velocity.normalized() * MAX_SPEED
 	_orient(dt)
 	_rope_visual(dt)
+	if orient_log: _record_motion_tick(dt)
 
 func _ground(dt: float) -> void:
 	var w := wish()
@@ -310,6 +311,7 @@ func _mark_guard() -> void:
 	# post-draw via arm_guard_shots() instead; telemetry ticks are paired with draw indices.
 	if not orient_log:
 		return
+	motion_guard = true
 	print("ORIENTCTX pre tick=", _orient_frames, " st=", _prev_st, " q=", _prev_q)
 	# C25: dump the full pre-event state for the fixed-step replay (--replay consumes this):
 	# hero kinematics + facing/up state + world position, keyed by tick
@@ -523,3 +525,35 @@ func _rope_visual(dt: float) -> void:
 	var z := x.cross(y).normalized()
 	rope.global_transform = Transform3D(Basis(x, y * L, z), (a + b) * 0.5)
 	rope.visible = true
+
+# C25 actual-pose recorder. No physics reconstruction: stores articulated local transforms,
+# hero world transform and camera from the same completed physics tick.
+var motion_guard := false
+var motion_previous: Dictionary = {}
+var motion_pending: Array = []
+func _xf_values(x: Transform3D) -> Array:
+	return [x.basis.x.x,x.basis.x.y,x.basis.x.z,x.basis.y.x,x.basis.y.y,x.basis.y.z,x.basis.z.x,x.basis.z.y,x.basis.z.z,x.origin.x,x.origin.y,x.origin.z]
+func _motion_nodes(n: Node, root: Node, out: Dictionary) -> void:
+	if n is Node3D:
+		out[str(root.get_path_to(n))] = {"xf": _xf_values(n.transform), "visible": n.visible}
+	for child in n.get_children(): _motion_nodes(child, root, out)
+func _record_motion_tick(dt: float) -> void:
+	var nodes := {}
+	_motion_nodes(model, self, nodes)
+	_motion_nodes(rope, self, nodes)
+	var sample := {"tick": _orient_frames, "st": st, "dt": dt, "hero": _xf_values(global_transform), "nodes": nodes}
+	if cam_ref != null: sample["camera"] = _xf_values(cam_ref.global_transform)
+	if motion_guard and not motion_previous.is_empty():
+		motion_pending.append({"event_tick": _orient_frames, "samples": [motion_previous.duplicate(true)]})
+	for event in motion_pending:
+		event["samples"].append(sample.duplicate(true))
+		if event["samples"].size() == 14:
+			var path := "/tmp/qa/motion_%d.json" % event["event_tick"]
+			var file := FileAccess.open(path, FileAccess.WRITE)
+			assert(file != null, "motion recording cannot open output")
+			file.store_string(JSON.stringify(event))
+			file.close()
+			print("MOTIONREC event=", event["event_tick"], " samples=14 path=", path)
+	motion_pending = motion_pending.filter(func(e): return e["samples"].size() < 14)
+	motion_guard = false
+	motion_previous = sample

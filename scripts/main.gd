@@ -144,9 +144,9 @@ func _ready() -> void:
 	hero = Hero.new()
 	hero.orient_log = hero_orient_log
 	add_child(hero)
-	if hero_orient_log:
-		# C23c: guard pixel evidence is captured on frame_post_draw - actual rendered frames with
-		# their physics-tick identity (GUARDSHOT lines), not stale mid-physics readback
+	if hero_orient_log or replay_path != "":
+		# C23c/C25: guard pixel evidence and replay samples are captured on frame_post_draw -
+		# actual rendered frames with their physics-tick identity, not stale mid-physics readback
 		RenderingServer.frame_post_draw.connect(_on_frame_post_draw)
 	hero.landed.connect(_on_landed)
 	synth = Synth.new()
@@ -209,8 +209,9 @@ func _ready() -> void:
 		get_viewport().scaling_3d_scale = 0.75
 	get_viewport().scaling_3d_scale = 0.85   # raster is the bottleneck on weak GPUs; slight softness, real speed
 	get_viewport().size_changed.connect(_resized)
-	started = demo
+	started = demo or replay_active
 	hud.set_start_prompt(not started, touch_mode)
+	if replay_active: hud.visible = false
 	_load()
 	if "--qa-sync0" in args:
 		# QA-only: mark district 0 synced through the same statements the encounter win path uses,
@@ -519,25 +520,14 @@ func _camera() -> void:
 	cam.cull_mask = 0xFFFFF & ~City.MAP_LAYER
 	arm.add_child(cam)
 	cam.current = true
-	# C25: fixed-step guard-motion replay. Loads a recorded pre-event state (guard_state_*.json),
-	# restores hero + camera exactly, freezes physics, then steps _orient at a fixed 60Hz with one
-	# DRAWN frame per tick (captured post-draw) - consecutive guard poses as distinct samples.
+	hero.cam_ref = cam   # C25: guard records carry the event camera transform
 	if replay_path != "":
 		var rec: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(replay_path))
+		replay_samples = rec["samples"]
+		assert(replay_samples.size() == 14)
 		hero.set_physics_process(false)
-		hero.st = int(rec["st"])
-		hero.global_position = Vector3(rec["pos"][0], rec["pos"][1], rec["pos"][2])
-		hero.velocity = Vector3(rec["vel"][0], rec["vel"][1], rec["vel"][2])
-		hero.face = Vector3(rec["face"][0], rec["face"][1], rec["face"][2])
-		hero.anchor = Vector3(rec["anchor"][0], rec["anchor"][1], rec["anchor"][2])
-		hero.wall_n = Vector3(rec["wall_n"][0], rec["wall_n"][1], rec["wall_n"][2])
-		hero.sprint = bool(rec["sprint"])
-		hero.model.global_transform.basis = Basis(Quaternion(rec["basis_q"][0], rec["basis_q"][1], rec["basis_q"][2], rec["basis_q"][3]))
-		replay_cam_xf = Transform3D(Basis(Quaternion(rec["cam_q"][0], rec["cam_q"][1], rec["cam_q"][2], rec["cam_q"][3])), Vector3(rec["cam_pos"][0], rec["cam_pos"][1], rec["cam_pos"][2]))
 		replay_active = true
-		started = true
-		hud.set_start_prompt(false, touch_mode)
-		print("REPLAY loaded tick=", rec["tick"], " st=", rec["st"])
+		print("REPLAY loaded actual event=", rec["event_tick"], " samples=", replay_samples.size())
 
 func _input(ev: InputEvent) -> void:
 	if started:
@@ -566,19 +556,25 @@ var _draw_idx := 0
 var replay_path := ""
 var replay_active := false
 var replay_tick := 0
+var replay_samples: Array = []
+var replay_done := false
 var replay_cam_xf := Transform3D.IDENTITY
 func _on_frame_post_draw() -> void:
 	# QA-only (C23c): synchronized post-draw guard capture. Each saved frame is a genuinely
 	# rendered frame; the GUARDSHOT line pairs it with the physics tick and pose it shows.
 	_draw_idx += 1
 	if replay_active:
-		# C25: one draw per intended sample - consecutive guard poses, matched camera/tick
-		get_viewport().get_texture().get_image().save_png("/tmp/qa/greplay_%02d.png" % replay_tick)
-		print("REPLAYSHOT draw=", _draw_idx, " rtick=", replay_tick, " st=", hero.st, " q=", hero.model.global_transform.basis.get_rotation_quaternion())
+		if replay_done: return
+		var sample: Dictionary = replay_samples[replay_tick]
+		var path := "/tmp/qa/actual_%02d.png" % replay_tick
+		get_viewport().get_texture().get_image().save_png(path)
+		print("REPLAYSHOT sample=", replay_tick, " tick=", sample["tick"], " st=", sample["st"], " q=", hero.model.global_transform.basis.get_rotation_quaternion())
 		replay_tick += 1
-		if replay_tick >= 12:
+		if replay_tick == replay_samples.size():
+			replay_done = true
 			get_tree().quit()
 		return
+
 	if hero != null and hero.guard_shots > 0:
 		hero.guard_shots -= 1
 		get_viewport().get_texture().get_image().save_png("/tmp/qa/gdraw_%d_tick%d.png" % [_draw_idx, hero._orient_frames])
@@ -596,8 +592,16 @@ func _look(d: Vector2) -> void:
 
 func _process(dt: float) -> void:
 	if replay_active:
-		cam.global_transform = replay_cam_xf   # keep the pinned event camera against the rig
-		hero._orient(1.0 / 60.0)   # fixed 60Hz step: one tick per drawn frame
+		if replay_done: return
+		var sample: Dictionary = replay_samples[replay_tick]
+		hero.global_transform = _values_xf(sample["hero"])
+		for path in sample["nodes"]:
+			var n: Node3D = hero.get_node(path)
+			n.transform = _values_xf(sample["nodes"][path]["xf"])
+			n.visible = sample["nodes"][path]["visible"]
+		cam.global_transform = _values_xf(sample["camera"])
+		return   # freeze all gameplay/input/camera updates during actual-pose playback
+
 	if demo:
 		demo_frames += 1
 		if demo_frames > 30:
@@ -1277,3 +1281,6 @@ func _districts(dt: float) -> void:
 			city.district_fog[di].visible = false
 			b.node.get_node("Beam").visible = false
 			_save()
+
+func _values_xf(a: Array) -> Transform3D:
+	return Transform3D(Basis(Vector3(a[0],a[1],a[2]),Vector3(a[3],a[4],a[5]),Vector3(a[6],a[7],a[8])),Vector3(a[9],a[10],a[11]))

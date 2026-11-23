@@ -5,7 +5,7 @@
 // Per the 18:36 rule there is exactly one try/catch: the CLI boundary handler,
 // which re-reports typed errors. Internals check explicitly and fail loud.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, statSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, statSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -191,6 +191,35 @@ function loadreport(args) {
   return { ok: true, state: st };
 }
 
+function motion(args) {
+  const record = hasFlag(args, '--record');
+  const input = argVal(args, '--file', null);
+  const log = argVal(args, '--log', null);
+  if (!log || (!record && !input)) fail('BAD_ARGS', 'motion needs --log and either --record or --file');
+  const gameArgs = record ? ['--demo', '--orientlog', '--demo-max=420'] : [`--replay=${input}`];
+  const r = run('xvfb-run', ['-a','-s','-screen 0 960x540x24',GODOT,'--rendering-driver','opengl3','--resolution','960x540','--path',PROJ,'--',...gameArgs], {timeout:110000});
+  const text = r.stdout + r.stderr;
+  writeFileSync(log, text);
+  if (r.status !== 0 || r.signal) fail('ENGINE_EXIT', `motion status=${r.status} signal=${r.signal}; raw log ${log}`);
+  const errs = text.split('\n').filter(l=>/SCRIPT ERROR|Parse Error|must be normalized/.test(l));
+  if(errs.length) fail('TARGETED_DIAGNOSTICS', `see ${log}: `+errs.slice(0,3).join(' | '));
+  if(record) {
+    const records = text.split('\n').filter(l=>l.startsWith('MOTIONREC '));
+    if(!records.length) fail('NO_EVENTS','no recorded motion events');
+    return {ok:true,log,records};
+  }
+  const shots = text.split('\n').filter(l=>l.startsWith('REPLAYSHOT '));
+  if(shots.length!==14) fail('BAD_SAMPLE_COUNT',`expected 14 actual poses, got ${shots.length}`);
+  const sample = JSON.parse(readFileSync(input,'utf8'));
+  const files = shots.map((line,i)=>{
+    if(Number(line.match(/tick=([0-9.]+)/)[1])!==sample.samples[i].tick) fail('TICK_MISMATCH',line);
+    const path=join(QA,`actual_${String(i).padStart(2,'0')}.png`);
+    return {path,sha256:sha256(path)};
+  });
+  if(new Set(files.map(f=>f.sha256)).size!==14) fail('DUPLICATE_SAMPLES','actual-pose playback has duplicate rendered images');
+  return {ok:true,log,event_tick:sample.event_tick,first_tick:sample.samples[0].tick,last_tick:sample.samples[13].tick,files};
+}
+
 function orienttest(args) {
   // launches the game with --orienttest: degenerate-input _orient cases; PASS requires a sane
   // orthonormal basis after every case, 0 script/axis errors, and a clean child exit.
@@ -230,6 +259,7 @@ try {
   else if (cmd === 'interact') out(interact(argv.slice(1)));
   else if (cmd === 'bench') out(bench(argv.slice(1)));
   else if (cmd === 'loadreport') out(loadreport(argv.slice(1)));
+  else if (cmd === 'motion') out(motion(argv.slice(1)));
   else if (cmd === 'orienttest') out(orienttest(argv.slice(1)));
   else fail('UNKNOWN_COMMAND', `no such subcommand: ${cmd}`);
 } catch (e) {

@@ -30,3 +30,5 @@
 - **RULE 6 (19:55):** plan in code - restate the problem in PLAN.md before coding, prototype open questions empirically, multiple candidate designs for architecture changes, readme-first for shared code, item-by-item plans with runnable proof per item.
 - **Optimization bar (10:17):** hunt redundancy, strip unneeded capabilities, measure performance before/after, report real numbers. Standing, not one-off.
 - **Backup convention (22:00):** verified git bundle to Main at every checkpoint; local-only state is losable.
+
+C25: actual-pose replay evidence delivered for snap191/pre190 and fallback356/pre355. Fourteen distinct drawn samples each, camera/tick association, separate visual assessments: abrupt reversal and two-step fallback pop. Motion acceptance remains open. Next independent queue is street foreground.
