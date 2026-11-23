@@ -25,12 +25,26 @@ func build(c: City, n_cars := 150, n_peds := 220) -> void:
 	var lights := U.emissive(Color(1.0, 0.9, 0.7), 0.6)
 	var parts := [
 		[U.box(Vector3(1.9, 0.75, 4.4)), Transform3D(Basis(), Vector3(0, 0.62, 0)), 0],
-		[U.box(Vector3(1.7, 0.6, 2.3)), Transform3D(Basis(), Vector3(0, 1.28, 0.2)), 1],
-		[U.box(Vector3(1.6, 0.14, 0.05)), Transform3D(Basis(), Vector3(0, 0.75, -2.21)), 3]]
+		[_sedan_cabin(), Transform3D.IDENTITY, 1],
+		[U.box(Vector3(1.45, 0.07, 1.45)), Transform3D(Basis(), Vector3(0, 1.55, 0.22)), 0],
+		[U.box(Vector3(1.7, 0.13, 0.10)), Transform3D(Basis(), Vector3(0, 0.48, -2.23)), 2],
+		[U.box(Vector3(1.7, 0.13, 0.10)), Transform3D(Basis(), Vector3(0, 0.48, 2.23)), 2]]
+	for side in [-1.0, 1.0]:
+		parts.append([U.box(Vector3(0.38, 0.15, 0.06)), Transform3D(Basis(), Vector3(side * 0.64, 0.79, -2.23)), 3])
+		# rear light uses existing emissive material; red tone is a later separate material decision
+		parts.append([U.box(Vector3(0.32, 0.12, 0.06)), Transform3D(Basis(), Vector3(side * 0.67, 0.8, 2.23)), 3])
+		parts.append([U.box(Vector3(0.065, 0.57, 0.10)), Transform3D(Basis(), Vector3(side * 0.79, 1.26, 0.3)), 0])
+
 	for wx in [-0.88, 0.88]:
 		for wz in [-1.35, 1.35]:
 			parts.append([U.cyl(0.34, 0.26, 10), Transform3D(Basis(Vector3.FORWARD, PI / 2), Vector3(wx, 0.34, wz)), 2])
 	var car_mesh := U.merge(parts, [body, glass, tyre, lights])
+	if "--car" in OS.get_cmdline_user_args():
+		var triangles := 0
+		for i in car_mesh.get_surface_count():
+			var count := car_mesh.surface_get_array_index_len(i)
+			triangles += (count if count > 0 else car_mesh.surface_get_array_len(i)) / 3
+		print("CARSTATS surfaces=", car_mesh.get_surface_count(), " triangles=", triangles, " parts=", parts.size())
 	var vparts := [
 		[U.box(Vector3(2.1, 2.1, 5.4)), Transform3D(Basis(), Vector3(0, 1.35, 0.2)), 0],
 		[U.box(Vector3(1.95, 0.8, 0.05)), Transform3D(Basis(), Vector3(0, 1.75, -2.52)), 1]]
@@ -183,3 +197,15 @@ func _process(dt: float) -> void:
 		var fwd := Vector3(dir, 0, 0) if p.lane[0] == 0 else Vector3(0, 0, dir)
 		ped_mm.multimesh.set_instance_transform(n, Transform3D(Basis.looking_at(fwd, Vector3.UP), pos))
 		blob_mm.multimesh.set_instance_transform(cars.size() + n, Transform3D(blob_basis * Basis.from_scale(Vector3(0.42, 1.0, 0.62)), Vector3(pos.x, pos.y + 0.02, pos.z)))
+
+# Original low-poly sedan cabin, glass wedge with inset roof footprint and sloped screens.
+func _sedan_cabin() -> ArrayMesh:
+	var v := [Vector3(-0.84,0.99,-1.15),Vector3(0.84,0.99,-1.15),Vector3(0.84,0.99,1.4),Vector3(-0.84,0.99,1.4),Vector3(-0.72,1.53,-0.5),Vector3(0.72,1.53,-0.5),Vector3(0.72,1.53,0.93),Vector3(-0.72,1.53,0.93)]
+	var mesh := SurfaceTool.new()
+	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
+	mesh.set_smooth_group(-1)
+	# Winding follows Godot's clockwise front faces, matching BoxMesh convention.
+	for face in [[0,4,5,1],[1,5,6,2],[2,6,7,3],[3,7,4,0],[4,7,6,5],[3,0,1,2]]:
+		for i in [0,2,1,0,3,2]: mesh.add_vertex(v[face[i]])
+	mesh.generate_normals()
+	return mesh.commit()

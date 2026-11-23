@@ -35,6 +35,8 @@ var runners: Array = []
 var drone: Node3D = null
 var bag: Node3D = null
 var demo_air := false
+var demo_car := false
+var qa_car_pos := Vector3.ZERO
 var demo_street := false   # QA-only: pinned roadside vantage for traffic/blob-shadow proof frames
 var demo_foot := false   # QA-only: pinned view straight at a building foot across the sidewalk (AO pair proof)
 var demo_duo := false   # QA-only: pinned view of adjacent brick + glass towers (facade-variety proof)
@@ -62,7 +64,8 @@ func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	demo = "--demo" in args
 	demo_air = "--air" in args
-	demo_street = "--street" in args
+	demo_car = "--car" in args
+	demo_street = "--street" in args or demo_car
 	demo_foot = "--foot" in args
 	demo_duo = "--duo" in args
 	demo_door = "--door" in args
@@ -198,6 +201,16 @@ func _ready() -> void:
 		start = Vector3(city.line(4) + 9.0, 0.3, city.line(5) + 12.0)   # sidewalk just short of an intersection, so red-phase car queues sit in frame
 	elif demo_duo:
 		start = Vector3(0.0, 0.3, -120.0)   # mid-road on the z=-120 street: masonry tower (-15,-160) and glass tower (15,-160) side by side ahead
+	if demo_car:
+		for e in traffic.cars:
+			if e.kind == 0:
+				e.lane = [1, city.line(4)]
+				e.off = 3.5
+				e.s = city.line(5) + 8.0
+				e.dir = -1.0
+				e.stopped = true
+				qa_car_pos = traffic.lane_pos(e.lane, e.s, e.off)
+				break
 	hero.global_position = start
 	yaw = 0.0
 	_camera()
@@ -809,6 +822,12 @@ func _autopilot(dt: float) -> void:
 		hero.jump_pressed = true
 
 func _update_camera(dt: float) -> void:
+	if demo_car:
+		cam.global_transform = Transform3D.IDENTITY
+		cam.global_position = qa_car_pos + Vector3(5.0, 2.6, 6.0)
+		cam.look_at(qa_car_pos + Vector3(0, 0.85, 0), Vector3.UP)
+		cam.fov = 55.0
+		return
 	if demo_street or demo_foot or demo_duo or demo_door:
 		# QA vantage: low roadside view down the avenue so cars, peds and their blob shadows read on camera
 		rig.global_position = hero.global_position + Vector3(0, 1.6, 0)

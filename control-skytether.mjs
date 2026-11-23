@@ -272,6 +272,7 @@ try {
   else if (cmd === 'interact') out(interact(argv.slice(1)));
   else if (cmd === 'bench') out(bench(argv.slice(1)));
   else if (cmd === 'loadreport') out(loadreport(argv.slice(1)));
+  else if (cmd === 'carstats') { const r=run(GODOT,['--headless','--path',PROJ,'--','--car','--loadreport']); const text=r.stdout+r.stderr; if(r.status!==0 || /SCRIPT ERROR|Parse Error|must be normalized/.test(text)) fail('CARSTATS_FAIL',text); const line=text.split('\n').find(l=>l.startsWith('CARSTATS ')); if(!line) fail('NO_CARSTATS',text); out({ok:true,result:line}); }
   else if (cmd === 'fallbacktest') { const r=run(GODOT,['--headless','--path',PROJ,'--','--fallbacktest']); const text=r.stdout+r.stderr; if(r.status!==0 || /SCRIPT ERROR|Parse Error|must be normalized/.test(text) || !text.includes('FALLBACKTEST PASS')) fail('FALLBACK_FAIL',text); out({ok:true,raw:text}); }
   else if (cmd === 'motion') out(motion(argv.slice(1)));
   else if (cmd === 'orienttest') out(orienttest(argv.slice(1)));
