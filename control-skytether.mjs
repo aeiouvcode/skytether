@@ -78,7 +78,11 @@ function screenshot(args) {
   if (extra) demoArgs.push(extra);
   if (seq > 0) demoArgs.push(`--shot-every=${seq}`, `--demo-max=${maxf}`);
   if (hasFlag(args, '--dry-run')) {
-    return { ok: true, dry_run: true, would_run: `xvfb-run ${GODOT} --rendering-driver opengl3 --resolution 960x540 -- ${demoArgs.join(' ')}`, asserts: ['4 frame files', 'each >30000 bytes', 'distinct sha256'] };
+    const staticTree = ['--treestreet','--treepark'].includes(extra);
+    const asserts = ['4 frame files', 'each >30000 bytes'];
+    if (staticTree) asserts.push('distinct sha256 NOT required (static fixed camera; duplicate frames expected)');
+    else asserts.push('distinct sha256');
+    return { ok: true, dry_run: true, would_run: `xvfb-run ${GODOT} --rendering-driver opengl3 --resolution 960x540 -- ${demoArgs.join(' ')}`, static_tree_diagnostic: staticTree, asserts };
   }
   if (!existsSync(GODOT)) fail('NO_GODOT', `engine missing at ${GODOT}`);
   mkdirSync(QA, { recursive: true });
@@ -122,8 +126,9 @@ function screenshot(args) {
     got.push({ path: p, bytes, sha256: sha256(p) });
   }
   const digests = new Set(got.map(g => g.sha256));
-  if (digests.size !== got.length) fail('FRAME_DUPLICATE', 'identical digests across frames - capture is not live');
-  return { ok: true, frames: got };
+  const staticTree = ['--treestreet','--treepark'].includes(extra);
+  if (digests.size !== got.length && !staticTree) fail('FRAME_DUPLICATE', 'identical digests across frames - capture is not live');
+  return { ok: true, static_tree_diagnostic: staticTree, distinct_frames: digests.size, frames: got };
 }
 
 function waitSettle(args) {

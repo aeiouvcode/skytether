@@ -263,6 +263,21 @@ func _park() -> void:
 var _tree_palette := [Color(0.88, 0.47, 0.1), Color(0.92, 0.72, 0.16), Color(0.72, 0.22, 0.08),
 	Color(0.46, 0.56, 0.16), Color(0.95, 0.58, 0.14), Color(0.8, 0.35, 0.1), Color(0.35, 0.5, 0.18)]
 
+# C31 crown profiles: one dominant central mass (k=0) plus three supporting lobes.
+# Anchors are lobe centers (local, pre-scale), scales are per-lobe sphere radii (anisotropic).
+# Selected deterministically per tree; no extra RNG, same 4 spheres/tree and 60 tris/sphere.
+const CROWN_PROFILES := [
+	# broad spreading: low wide dominant mass, lobes flare the silhouette sideways
+	[[Vector3(0,4.3,0), Vector3(-1.15,4.1,0.35), Vector3(1.1,4.15,0.5), Vector3(0.2,4.55,-0.65)],
+	 [Vector3(2.1,1.6,2.1), Vector3(1.5,1.15,1.5), Vector3(1.45,1.1,1.45), Vector3(1.35,1.1,1.35)]],
+	# upright oval: tall dominant column, lobes tucked close along it
+	[[Vector3(0,4.95,0), Vector3(-0.45,4.25,0.15), Vector3(0.4,4.35,0.25), Vector3(0.05,5.65,-0.2)],
+	 [Vector3(1.8,2.4,1.8), Vector3(1.25,1.5,1.25), Vector3(1.2,1.45,1.2), Vector3(1.15,1.4,1.15)]],
+	# compact rounded: tight near-spherical cluster
+	[[Vector3(0,4.55,0), Vector3(-0.5,4.3,0.2), Vector3(0.45,4.35,0.3), Vector3(0.05,5.0,-0.3)],
+	 [Vector3(2.05,1.95,2.05), Vector3(1.3,1.25,1.3), Vector3(1.25,1.2,1.25), Vector3(1.2,1.15,1.2)]],
+]
+
 func _trees(points: Array, scale_mul := 1.0, tag := "park") -> void:
 	var trunks := U.mm(U.cyl(0.2, 1.0, 6, 0.14), points.size(), false)
 	trunks.name = "mm_trunks_" + tag
@@ -273,6 +288,10 @@ func _trees(points: Array, scale_mul := 1.0, tag := "park") -> void:
 		var s := rng.randf_range(0.85, 1.2) * scale_mul
 		trunks.multimesh.set_instance_transform(n, U.xf(p + Vector3(0, 1.8 * s, 0), Vector3(s, 3.6 * s, s)))
 		var col: Color = _tree_palette[rng.randi() % _tree_palette.size()]
+		# C31: coherent crown profiles, deterministic from tree index/size (no RNG cost).
+		var profile: int = (n + int(s * 100.0)) % CROWN_PROFILES.size()
+		var anchors: Array = CROWN_PROFILES[profile][0]
+		var scales: Array = CROWN_PROFILES[profile][1]
 		for k in 4:
 			# C30: preserve five RNG calls/order, correlate crown lobes instead of loose beads.
 			var rx := rng.randf_range(-1.1, 1.1)
@@ -280,17 +299,16 @@ func _trees(points: Array, scale_mul := 1.0, tag := "park") -> void:
 			var rz := rng.randf_range(-1.1, 1.1)
 			var radius := rng.randf_range(1.3, 2.1)
 			var shade := rng.randf_range(-0.12, 0.1)
-			var anchors := [Vector3(0,4.65,0),Vector3(-0.65,4.25,0.2),Vector3(0.55,4.35,0.35),Vector3(0.1,5.15,-0.35)]
 			var o: Vector3 = (anchors[k] + Vector3(rx*0.18,(ry-4.6)*0.18,rz*0.18)) * s
-			var r: float = (1.75 if k==0 else 1.45) + (radius-1.7)*0.2
-			blobs.append([p + o, r * s, col.lightened(shade*0.3)])
+			var grow := 1.0 + (radius - 1.7) * 0.12
+			blobs.append([p + o, scales[k] * (grow * s), col.lightened(shade*0.3)])
 	add_child(trunks)
 	var fi := U.mm(U.sph(1.0, 6, 4), blobs.size(), true)
 	fi.name = "mm_foliage_" + tag
 	fi.material_override = U.vmat(0.95)
 	for n in blobs.size():
 		var b: Array = blobs[n]
-		fi.multimesh.set_instance_transform(n, U.xf(b[0], Vector3.ONE * b[1], rng.randf() * TAU))
+		fi.multimesh.set_instance_transform(n, U.xf(b[0], b[1], rng.randf() * TAU))
 		fi.multimesh.set_instance_color(n, b[2])
 	add_child(fi)
 
