@@ -169,6 +169,7 @@ func _ready() -> void:
 	if (demo_street or demo_foot) and "--peds" in args:
 		traffic.qa_peds_near(city.line(4), city.line(5) + 12.0)
 	hero = Hero.new()
+	hero.sag_log = "--saglog" in args
 	hero.orient_log = hero_orient_log
 	add_child(hero)
 	if hero_orient_log or replay_path != "":
@@ -558,6 +559,7 @@ func _camera() -> void:
 		var hierarchy := {}
 		hero._motion_nodes(hero.model, hero, hierarchy)
 		hero._motion_nodes(hero.rope, hero, hierarchy)
+		hero._motion_nodes(hero.rope_sag, hero, hierarchy)
 		for sample in replay_samples:
 			assert(sample["nodes"].size() == hierarchy.size(), "hierarchy count mismatch")
 			for path in hierarchy:
@@ -609,6 +611,7 @@ func _on_frame_post_draw() -> void:
 		var actual_nodes := {}
 		hero._motion_nodes(hero.model, hero, actual_nodes)
 		hero._motion_nodes(hero.rope, hero, actual_nodes)
+		hero._motion_nodes(hero.rope_sag, hero, actual_nodes)
 		print("REPLAYACTUAL " + JSON.stringify({"sample":replay_tick,"tick":sample["tick"],"hero":hero._xf_values(hero.global_transform),"camera":hero._xf_values(cam.global_transform),"nodes":actual_nodes}))
 		print("REPLAYSHOT sample=", replay_tick, " tick=", sample["tick"], " st=", sample["st"], " q=", hero.model.global_transform.basis.get_rotation_quaternion())
 		replay_tick += 1
@@ -651,6 +654,7 @@ func _process(dt: float) -> void:
 		if shot_every > 0:
 			if demo_frames % shot_every == 0 and demo_frames > 30:
 				get_viewport().get_texture().get_image().save_png("/tmp/qa/seq_f%d.png" % demo_frames)
+				print("SEQSHOT draw=", demo_frames, " tick=", hero._phys_tick)
 		elif demo_frames in [60, 180, 300, 420]:
 			get_viewport().get_texture().get_image().save_png("/tmp/qa/c4_f%d.png" % demo_frames)
 		if evt_shot != "" and demo_frames > 30:

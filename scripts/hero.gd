@@ -18,6 +18,7 @@ var orient_log := false   # QA-only (C22): print ORIENTGUARD when a sanitizer br
 # QA-only (C23): full-orientation motion telemetry - consecutive-frame quaternion deltas
 # (covers yaw/roll, not just the up axis), per-state maxima, and context dumps around guard events
 var _orient_frames := 0
+var _phys_tick := 0
 var _prev_q := Quaternion.IDENTITY
 var _prev_st := -1
 var _ctx_dump := 0
@@ -39,6 +40,10 @@ var air_time := 0.0
 var face := Vector3.FORWARD
 var model: HeroModel
 var rope: MeshInstance3D
+var rope_sag: Node
+var rope_segs: Array = []
+var rope_sagged := false
+var sag_log := false
 var swings := 0
 
 func _ready() -> void:
@@ -62,6 +67,21 @@ func _ready() -> void:
 	rope.visible = false
 	rope.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(rope)
+	# C32: slack-rope sag segments. Plain container (not recorded itself); segments are
+	# top_level Node3D children so the C25 recorder captures their global transforms.
+	rope_sag = Node.new()
+	rope_sag.name = "rope_sag"
+	add_child(rope_sag)
+	for i in 6:
+		var seg := MeshInstance3D.new()
+		seg.name = "seg%d" % i
+		seg.mesh = rope.mesh
+		seg.material_override = rope.material_override
+		seg.top_level = true
+		seg.visible = false
+		seg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		rope_sag.add_child(seg)
+		rope_segs.append(seg)
 
 func fwd_cam() -> Vector3:
 	return Vector3(-sin(cam_yaw), 0, -cos(cam_yaw))
@@ -79,6 +99,7 @@ func chest() -> Vector3:
 	return global_position + Vector3(0, 1.3, 0)
 
 func _physics_process(dt: float) -> void:
+	_phys_tick += 1
 	swing_cool -= dt
 	wall_cool -= dt
 	match st:
@@ -184,6 +205,8 @@ func _try_attach(from_ground: bool) -> bool:
 	rope_show = 0.0
 	swings += 1
 	web_fired.emit()
+	if sag_log:
+		motion_guard = true   # QA (C32): arm actual-pose recorder at attach so sag windows replay exactly
 	# attach kick: pull forward so a standing start becomes a swing
 	var boost := f * (7.0 if hv.length() < 20.0 else 2.5)
 	if from_ground:
@@ -507,9 +530,26 @@ func _orient(dt: float) -> void:
 		rise = velocity.y / 20.0
 	model.pose(int(st), dt, hv.length(), {"vy": velocity.y, "side": 1 if swing_side > 0 else 0, "rise": rise})
 
+func _rope_seg(a: Vector3, b: Vector3, seg: MeshInstance3D) -> void:
+	var d := b - a
+	var L := d.length()
+	if L < 0.01:
+		seg.visible = false
+		return
+	var y := d / L
+	var x := y.cross(Vector3.UP)
+	if x.length() < 0.01:
+		x = Vector3.RIGHT
+	x = x.normalized()
+	var z := x.cross(y).normalized()
+	seg.global_transform = Transform3D(Basis(x, y * L, z), (a + b) * 0.5)
+	seg.visible = true
+
 func _rope_visual(dt: float) -> void:
 	if st != St.SWING:
 		rope.visible = false
+		for seg in rope_segs: seg.visible = false
+		rope_sagged = false
 		return
 	rope_show = min(rope_show + dt * 9.0, 1.0)
 	var a := model.hand_pos(1 if swing_side > 0 else 0)
@@ -518,15 +558,44 @@ func _rope_visual(dt: float) -> void:
 	var L := d.length()
 	if L < 0.05:
 		rope.visible = false
+		for seg in rope_segs: seg.visible = false
 		return
-	var y := d / L
-	var x := y.cross(Vector3.UP)
-	if x.length() < 0.01:
-		x = Vector3.RIGHT
-	x = x.normalized()
-	var z := x.cross(y).normalized()
-	rope.global_transform = Transform3D(Basis(x, y * L, z), (a + b) * 0.5)
-	rope.visible = true
+	# C32: physical slack drives a catenary-approx droop. Physics untouched; this reads
+	# the same rope_len constraint the swing solver uses. Hysteresis avoids taut/slack flicker.
+	var slack: float = max(0.0, rope_len - chest().distance_to(anchor))
+	var sag: float = min(sqrt(3.0 * slack * L / 8.0), L * 0.35) * rope_show * rope_show
+	if not rope_sagged and sag >= 0.05:
+		rope_sagged = true
+	elif rope_sagged and sag < 0.02:
+		rope_sagged = false
+	if sag_log and rope_sagged:
+		print("SAG tick=", _phys_tick, " slack=", snappedf(slack, 0.01), " sag=", snappedf(sag, 0.01), " L=", snappedf(L, 0.1))
+	# QA (C32): project the rendered rope geometry to screen space for pixel anchoring.
+	# Curve midpoint of the quadratic Bezier at t=0.5 is mid(a,b) - UP*sag*0.5.
+	if sag_log and cam_ref != null and (rope_sagged or _phys_tick % 20 == 0):
+		var m3 := (a + b) * 0.5 - Vector3.UP * (sag * 0.5 if rope_sagged else 0.0)
+		var pa := cam_ref.unproject_position(a)
+		var pm := cam_ref.unproject_position(m3)
+		var pb := cam_ref.unproject_position(b)
+		var chord_mid := (pa + pb) * 0.5
+		print("SAGPROJ tick=", _phys_tick, " path=", "seg" if rope_sagged else "line",
+			" a=(", snappedf(pa.x, 0.1), ",", snappedf(pa.y, 0.1), ")",
+			" m=(", snappedf(pm.x, 0.1), ",", snappedf(pm.y, 0.1), ")",
+			" b=(", snappedf(pb.x, 0.1), ",", snappedf(pb.y, 0.1), ")",
+			" devpx=", snappedf(pm.distance_to(chord_mid), 0.1))
+	if not rope_sagged:
+		for seg in rope_segs: seg.visible = false
+		_rope_seg(a, b, rope)
+		return
+	rope.visible = false
+	var ctrl := (a + b) * 0.5 - Vector3.UP * sag
+	var prev := a
+	for i in rope_segs.size():
+		var t := float(i + 1) / rope_segs.size()
+		var u := 1.0 - t
+		var pt := u * u * a + 2.0 * u * t * ctrl + t * t * b
+		_rope_seg(prev, pt, rope_segs[i])
+		prev = pt
 
 # C25 actual-pose recorder. No physics reconstruction: stores articulated local transforms,
 # hero world transform and camera from the same completed physics tick.
@@ -547,6 +616,7 @@ func _record_motion_tick(dt: float) -> void:
 	var nodes := {}
 	_motion_nodes(model, self, nodes)
 	_motion_nodes(rope, self, nodes)
+	_motion_nodes(rope_sag, self, nodes)
 	var sample := {"recovering": fallback_recovering, "target_error_deg": motion_target_error, "cap_deg": motion_cap_deg, "tick": _orient_frames, "st": st, "dt": dt, "hero": _xf_values(global_transform), "nodes": nodes}
 	if cam_ref != null: sample["camera"] = _xf_values(cam_ref.global_transform)
 	if motion_guard and not motion_previous.is_empty():
