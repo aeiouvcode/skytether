@@ -12,6 +12,7 @@ const MAX_SPEED := 52.0
 
 signal landed(speed: float)
 signal web_fired
+signal web_released
 
 var st := St.AIR
 var orient_log := false   # QA-only (C22): print ORIENTGUARD when a sanitizer branch fires
@@ -216,6 +217,7 @@ func _try_attach(from_ground: bool) -> bool:
 
 func release(extra := true) -> void:
 	st = St.AIR
+	web_released.emit()
 	swing_cool = 0.28
 	swing_side = -swing_side
 	if extra:

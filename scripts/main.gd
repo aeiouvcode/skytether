@@ -80,6 +80,8 @@ func _ready() -> void:
 			shot_every = int(a.get_slice("=", 1))
 		elif a.begins_with("--demo-max="):
 			demo_max = int(a.get_slice("=", 1))
+		elif a.begins_with("--audiodump="):
+			audiodump_path = a.get_slice("=", 1)
 		elif a.begins_with("--motion-out="):
 			motion_out = a.get_slice("=", 1)
 		elif a.begins_with("--replay="):
@@ -180,6 +182,36 @@ func _ready() -> void:
 	synth = Synth.new()
 	add_child(synth)
 	hero.web_fired.connect(synth.web)
+	hero.web_released.connect(synth.whoosh)
+	if audiodump_path != "":
+		# QA-only (C33): render the production synth mix offline to a 16-bit mono WAV.
+		# Deterministic (fixed seed), no audio server or ALSA involved.
+		synth.rng.seed = 7
+		synth.speed = 22.0   # representative swing-speed wind feed for the bed mix
+		var total := int(Synth.RATE * 3.0)
+		var f := FileAccess.open(audiodump_path, FileAccess.WRITE)
+		assert(f != null, "audiodump cannot open output")
+		var data_bytes := total * 2
+		f.store_buffer("RIFF".to_ascii_buffer()); f.store_32(36 + data_bytes); f.store_buffer("WAVE".to_ascii_buffer())
+		f.store_buffer("fmt ".to_ascii_buffer()); f.store_32(16); f.store_16(1); f.store_16(1)
+		f.store_32(int(Synth.RATE)); f.store_32(int(Synth.RATE) * 2); f.store_16(2); f.store_16(16)
+		f.store_buffer("data".to_ascii_buffer()); f.store_32(data_bytes)
+		var peak := 0.0
+		var fired := {}
+		for i in total:
+			var t := float(i) / Synth.RATE
+			if t >= 0.5 and not fired.has("web"): synth.web(); fired["web"] = true
+			if t >= 1.2 and not fired.has("whoosh"): synth.whoosh(); fired["whoosh"] = true
+			if t >= 2.0 and not fired.has("thud"): synth.thud(12.0); fired["thud"] = true
+			if t >= 2.5 and not fired.has("chime"): synth.chime(); fired["chime"] = true
+			var y: float = synth.mix_frame()
+			peak = max(peak, absf(y))
+			f.store_16(int(clamp(y, -1.0, 1.0) * 32767.0) & 0xFFFF)
+		f.close()
+		print("AUDIODUMP path=", audiodump_path, " frames=", total, " peak_dbfs=", snappedf(20.0 * log(peak) / log(10.0), 0.01))
+		set_process(false)
+		get_tree().quit()
+		return
 	var start := Vector3(city.line(4), 0.3, city.line(6) - 20.0)
 	if demo and not demo_street and not demo_foot and not demo_duo and not demo_door:
 		start = Vector3(city.line(4), 26.0, city.line(8) - 30.0)
@@ -593,6 +625,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 
 var _draw_idx := 0
 var replay_path := ""
+var audiodump_path := ""
 var motion_out := "/tmp/qa"
 var replay_active := false
 var replay_tick := 0
