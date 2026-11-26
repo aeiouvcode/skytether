@@ -16,6 +16,7 @@ var pitch := -0.22
 var manual_t := 0.0
 var touch_mode := false
 var demo := false
+var qa_freeze := false
 var demo_t := 0.0
 var demo_hold := 0.0
 var demo_frames := 0
@@ -254,6 +255,10 @@ func _ready() -> void:
 	hud.set_start_prompt(not started, touch_mode)
 	if replay_active: hud.visible = false
 	_load()
+	if "--qa-freeze" in args:
+		# QA-only (C34): freeze the autopilot so a camera capture shows restored state with no
+		# gameplay progression - no crime stops, no district syncs, no save writes, at any fps.
+		qa_freeze = true
 	if "--qa-sync0" in args:
 		# QA-only: mark district 0 synced through the same statements the encounter win path uses,
 		# so a two-process run can prove the synced field round-trips through the save file
@@ -800,6 +805,8 @@ func _chase_target() -> Vector3:
 	return best
 
 func _autopilot(dt: float) -> void:
+	if qa_freeze:
+		return
 	# scripted player for QA frames: sprint forward along avenues, chain swings, turn at the edge,
 	# and steer into an active encounter so QA frames show real chases
 	demo_t += dt
