@@ -24,6 +24,14 @@ SNAP="$RUNDIR/saveA.json"
 [ -f "$SNAP" ] || { echo "FAIL: no phase-A snapshot"; exit 1; }
 [ -f "$RUNDIR/manifest.proj" ] && [ "$(cat "$RUNDIR/manifest.proj")" = "$PROJ" ] \
   || { echo "FAIL: snapshot from a different checkout"; exit 1; }
+# manifest honesty (critic C34): HEAD alone does not prove the run matched the commit; record the dirty tree
+git status --porcelain > "$RUNDIR/manifest.dirty" 2>/dev/null || true
+if [ -s "$RUNDIR/manifest.dirty" ]; then
+  echo "NOTE: working tree is DIRTY vs $(cat "$RUNDIR/manifest.head" 2>/dev/null) - run state is commit + uncommitted edits:"
+  cat "$RUNDIR/manifest.dirty"
+else
+  echo "working tree clean at $(cat "$RUNDIR/manifest.head" 2>/dev/null) - run == commit"
+fi
 cmp -s "$SAVE" "$SNAP" || { echo "FAIL: live save differs from phase-A snapshot before camera runs"; exit 1; }
 echo "phase-A snapshot verified: $(cat "$SNAP")"
 
@@ -49,8 +57,12 @@ echo "save unchanged by camera run (byte-identical to snapshot)"
 case "$PHASE" in all|cam|cam2)
 echo "=== CAM-CONTROL $(date -u +%FT%TZ) : fresh process, save moved aside, autopilot frozen ==="
 mv "$SAVE" "$RUNDIR/save.aside" || { echo "FAIL: cannot move save aside"; exit 1; }
+# safety net (critic C34): whatever happens next - failure, kill, signal - put the save back
+cleanup_save() { [ -f "$RUNDIR/save.aside" ] && mv -f "$RUNDIR/save.aside" "$SAVE" && echo "cleanup: save restored"; }
+trap cleanup_save EXIT INT TERM
 run_cam cam_control
 mv "$RUNDIR/save.aside" "$SAVE" || { echo "FAIL: cannot restore save"; exit 1; }
+trap - EXIT INT TERM
 cmp -s "$SAVE" "$SNAP" || { echo "FAIL: save not restored to snapshot bytes"; exit 1; }
 echo "save restored after control"
 ;; esac
