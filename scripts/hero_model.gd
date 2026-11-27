@@ -45,9 +45,10 @@ func _ready() -> void:
 	_part(torso, U.box(Vector3(0.05, 0.16, 0.02)), m_amber, Vector3(-0.045, 0.43, -0.14), Vector3(0, 0, 0.6))
 	_part(torso, U.box(Vector3(0.05, 0.16, 0.02)), m_amber, Vector3(0.045, 0.43, -0.14), Vector3(0, 0, -0.6))
 	_part(torso, U.box(Vector3(0.04, 0.4, 0.05)), m_teal, Vector3(0, 0.36, 0.12))
-	# C24: spine fin - chase-cam readability from behind/above in swing (the dominant gameplay view)
-	_part(torso, U.box(Vector3(0.03, 0.34, 0.09)), m_teal, Vector3(0, 0.42, 0.16), Vector3(-0.12, 0, 0))
-	_part(torso, U.box(Vector3(0.02, 0.1, 0.05)), m_amber, Vector3(0, 0.6, 0.17), Vector3(-0.12, 0, 0))
+	# C24+C35: spine fin - chase-cam readability from behind/above in swing (the dominant gameplay
+	# view). C35: widened from a 0.03 line to a 0.10 blade and canted harder after C24's weak-read disclosure.
+	_part(torso, U.box(Vector3(0.10, 0.34, 0.10)), m_teal, Vector3(0, 0.42, 0.16), Vector3(-0.22, 0, 0))
+	_part(torso, U.box(Vector3(0.06, 0.12, 0.06)), m_amber, Vector3(0, 0.61, 0.19), Vector3(-0.22, 0, 0))
 	head = _pivot(torso, Vector3(0, 0.66, 0))
 	_part(head, U.sph(0.125, 14, 8), m_dark, Vector3(0, 0.1, 0))
 	_part(head, U.box(Vector3(0.2, 0.045, 0.06)), m_visor, Vector3(0, 0.12, -0.1))
