@@ -196,6 +196,21 @@ function loadreport(args) {
   return { ok: true, state: st };
 }
 
+function qarun(args) {
+  // C37: generic QA launcher - runs the game headless with the given extra flags, enforces a
+  // clean engine exit and zero script errors, and returns WARNING lines plus the LOADREPORT
+  // state when present, so save-path warnings become CLI-verifiable assertions.
+  const r = run(GODOT, ['--headless', '--path', PROJ, '--', ...args], { timeout: 60000 });
+  if (r.status !== 0 || r.signal)
+    fail('ENGINE_EXIT', `qarun engine did not exit cleanly: status=${r.status} signal=${r.signal}`);
+  const text = r.stdout + r.stderr;
+  const errs = text.split('\n').filter(l => /SCRIPT ERROR|Parse Error|must be normalized/.test(l));
+  if (errs.length > 0) fail('SCRIPT_ERRORS', errs.slice(0, 3).join(' | '));
+  const warnings = text.split('\n').filter(l => l.includes('WARNING')).map(l => l.trim());
+  const line = text.split('\n').find(l => l.startsWith('LOADREPORT '));
+  return { ok: true, warnings, state: line ? JSON.parse(line.slice(11)) : null };
+}
+
 function motion(args) {
   const record = hasFlag(args, '--record');
   const input = argVal(args, '--file', null);
@@ -269,7 +284,7 @@ const argv = process.argv.slice(2);
 const cmd = argv[0];
 try {
   if (!cmd || cmd === 'help' || cmd === '--help') {
-    out({ ok: true, subcommands: ['doctor', 'snapshot [--no-remote]', 'screenshot [--extra --air] [--seq N --max M] [--dry-run]', 'wait-settle --url U | --file F [--timeout S]', 'interact [--frames N] [--dry-run]', 'bench', 'loadreport'] });
+    out({ ok: true, subcommands: ['doctor', 'snapshot [--no-remote]', 'screenshot [--extra --air] [--seq N --max M] [--dry-run]', 'wait-settle --url U | --file F [--timeout S]', 'interact [--frames N] [--dry-run]', 'bench', 'loadreport', 'qarun [--game-flags]'] });
   } else if (cmd === 'doctor') out(doctor());
   else if (cmd === 'snapshot') out(snapshot(argv.slice(1)));
   else if (cmd === 'screenshot') out(screenshot(argv.slice(1)));
@@ -277,6 +292,7 @@ try {
   else if (cmd === 'interact') out(interact(argv.slice(1)));
   else if (cmd === 'bench') out(bench(argv.slice(1)));
   else if (cmd === 'loadreport') out(loadreport(argv.slice(1)));
+  else if (cmd === 'qarun') out(qarun(argv.slice(1)));
   else if (cmd === 'treeaudit') { const r=run('xvfb-run',['-a','-s','-screen 0 640x360x24',GODOT,'--rendering-driver','opengl3','--path',PROJ,'--','--treeaudit']); const text=r.stdout+r.stderr; if(r.status!==0 || /SCRIPT ERROR|Parse Error|must be normalized/.test(text)) fail('TREEAUDIT_FAIL',text); const line=text.split('\n').find(l=>l.startsWith('TREEAUDIT ')); if(!line) fail('NO_TREEAUDIT',text); out({ok:true,...JSON.parse(line.slice(10))}); }
   else if (cmd === 'carstats') { const r=run(GODOT,['--headless','--path',PROJ,'--','--car','--loadreport']); const text=r.stdout+r.stderr; if(r.status!==0 || /SCRIPT ERROR|Parse Error|must be normalized/.test(text)) fail('CARSTATS_FAIL',text); const line=text.split('\n').find(l=>l.startsWith('CARSTATS ')); if(!line) fail('NO_CARSTATS',text); out({ok:true,result:line}); }
   else if (cmd === 'fallbacktest') { const r=run(GODOT,['--headless','--path',PROJ,'--','--fallbacktest']); const text=r.stdout+r.stderr; if(r.status!==0 || /SCRIPT ERROR|Parse Error|must be normalized/.test(text) || !text.includes('FALLBACKTEST PASS')) fail('FALLBACK_FAIL',text); out({ok:true,raw:text}); }
