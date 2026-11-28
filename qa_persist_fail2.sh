@@ -84,7 +84,8 @@ qrun t10 --qa-sync0 --loadreport
 check_state t10 '{"xp":150,"crimes":1,"synced":[true,false,false,false]}'
 need_warning t10 "save: cannot open tmp file for writing"
 cmp -s "$SAVE" "$RUNDIR/t10_saveA.json" || { echo "FAIL: t10 save was modified despite tmp-open failure"; exit 1; }
-echo "  previous save kept (byte-identical)"
+cp "$SAVE" "$RUNDIR/t10_saveB_after.json" || { echo "FAIL: t10 post-save archive"; exit 1; }
+echo "  previous save kept (byte-identical; post-run save archived for independent comparison)"
 rmdir "$SAVE.tmp"
 echo "t10 PASS"
 
@@ -99,18 +100,24 @@ printf '{"synced":[true,false,false]}' > "$SAVE";               qrun t12a --load
 printf '{"synced":[true,false,false,false,false]}' > "$SAVE";  qrun t12b --loadreport; check_state t12b "$DEF"
 printf '{"synced":[1,0,0,0]}' > "$SAVE";                       qrun t12c --loadreport; check_state t12c "$DEF"
 printf '{"synced":[true,true,false,false]}' > "$SAVE";         qrun t12d --loadreport; check_state t12d '{"xp":0,"crimes":0,"synced":[true,true,false,false]}'
-echo "t12 PASS (short/long/ints ignored, valid partial applied)"
+printf '{"synced":[true,1,false,false]}' > "$SAVE";              qrun t12e --loadreport; check_state t12e '{"xp":0,"crimes":0,"synced":[true,false,false,false]}'
+echo "t12 PASS (short/long/ints ignored, valid partial applied, mixed array applied per-element)"
 
-echo "T13 rename failure (save path is a directory)"
+echo "T13a load against a directory save path (pure load side, no qa-sync0)"
 rm -f "$SAVE"
 mkdir "$SAVE"
-qrun t13 --qa-sync0 --loadreport
-check_state t13 '{"xp":0,"crimes":0,"synced":[true,false,false,false]}'
-need_warning t13 "save: rename failed, previous save kept"
-[ -d "$SAVE" ] || { echo "FAIL: t13 save dir clobbered"; exit 1; }
-echo "  save path still a directory (no overwrite)"
+qrun t13a --loadreport
+check_state t13a '{"xp":0,"crimes":0,"synced":[false,false,false,false]}'
+echo "t13a PASS (directory save loads as defaults)"
+
+echo "T13b rename failure (save path is a directory; state mutation is qa-sync0's, labeled)"
+qrun t13b --qa-sync0 --loadreport
+check_state t13b '{"xp":0,"crimes":0,"synced":[true,false,false,false]}'
+need_warning t13b "save: rename failed, previous save kept"
+[ -d "$SAVE" ] || { echo "FAIL: t13b save dir clobbered"; exit 1; }
+echo "  save path still a directory (no overwrite); synced[0]=true originates from --qa-sync0 in-memory mutation, NOT the load path (t13a proved the load side gives defaults)"
 rmdir "$SAVE"
-echo "t13 PASS"
+echo "t13b PASS"
 
 if [ "${1:-main}" = "prior" ]; then
 echo "=== prior suites must still pass ==="
