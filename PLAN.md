@@ -462,3 +462,10 @@ Mechanism (one): silhouette palette separation - the suit's graphite value lifte
 BAR, pre-declared, on BOTH backgrounds: on each of a dark-ground vantage and a light-ground vantage, the hero's boundary dE00 median must be >= the pedestrian's median measured on the SAME background, and the hero's p10 >= the pedestrian's p10 on that background. Absolute dE00 >= 15 stays secondary and reported separately.
 IF IT MISSES: one iteration only. If the silhouette still cannot reach pedestrian parity on both backgrounds, the finding is about the art direction (a near-black suit does not separate from a dark street at phone scale), reported as such - no third lighting canary.
 Both-background method: the same run captures the hero against dark asphalt and against bright sidewalk/sky, and peds on both, so the comparison is like for like. If a single vantage cannot supply both, two vantages are captured and reported separately rather than averaged.
+
+## C38 canary 3 result (2026-12-10): PARTIAL mechanism, bar NOT met on the like-for-like vantage
+Implemented: graphite albedo lifted 0.08/0.09/0.11 -> 0.17/0.18/0.21 (out of the asphalt value band). NOT implemented: the amber rim - StandardMaterial3D's rim is white or albedo-tinted only, so an amber rim needs a custom spatial shader, which this iteration did not include. Disclosed rather than claimed.
+Measured, HUD hidden, frozen world, threshold 8, largest component:
+  vA (street vantage, peds parked beside the hero - the only vantage with a like-for-like pedestrian): hero median 10.3 / p10 3.2 / 31.6% at 15 or above; pedestrian on the same background median 16.4 / p10 6.9 / 54.8%. Bar not met.
+  vB (default spawn): hero 12.5 / 3.6 / 40.8%; the only pedestrian component was 504 px (8x13 CSS px), too small to compare - reported, not used.
+Reading: the value lift alone does not close the gap; the hero remains below a pedestrian on the same ground. Per the canary-3 commitment, one iteration is spent. The remaining untested half of the mechanism is the amber rim (custom shader). Whether to spend that as a fourth canary or accept the art-direction finding is Main's call.
