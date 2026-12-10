@@ -27,6 +27,9 @@ var qa_hide_hero := false
 var qa_hide_peds := false
 var qa_hudrects := false
 var qa_freeze_world := false
+var qa_report := false
+var web_max_touch := -1
+var qa_boot_printed := false
 var qa_world_frozen := false
 var qa_frames := 0
 var qa_freeze_at := 30
@@ -120,6 +123,7 @@ func _ready() -> void:
 	if demo and demo_air:
 		crime_wait = 0.5   # QA reel: get the drone on camera early
 	touch_mode = "--touch" in args
+	web_max_touch = -1
 	if OS.has_feature("web"):
 		# read the query string without eval, so the strict CSP (no unsafe-eval) holds
 		var loc = JavaScriptBridge.get_interface("location")
@@ -128,7 +132,21 @@ func _ready() -> void:
 			demo = demo or q.find("demo=1") != -1
 			demo_air = demo_air or q.find("air=1") != -1
 			touch_mode = q.find("touch=1") != -1
+		# C39: neither the query param nor DisplayServer.is_touchscreen_available() fires on a
+		# real phone browser, so the web build greeted phone users with "CLICK TO PLAY" and a
+		# WASD hint. navigator.maxTouchPoints is the standard capability test and is a plain
+		# property read, so the strict CSP still holds.
+		var nav = JavaScriptBridge.get_interface("navigator")
+		if nav != null:
+			var mt = nav.maxTouchPoints
+			web_max_touch = int(mt) if mt != null else 0
+			touch_mode = touch_mode or web_max_touch > 0
+		# C39: browser QA reporting. Console output is the only channel out of a canvas page,
+		# so markers are printed only when the URL asks for them (qa=1).
+		qa_report = q.find("qa=1") != -1
 	touch_mode = touch_mode or DisplayServer.is_touchscreen_available()
+	if "--qa-touch-report" in args:
+		print("SKYTOUCH maxTouchPoints=", web_max_touch, " engine_touch=", DisplayServer.is_touchscreen_available(), " touch_mode=", touch_mode)
 	_inputs()
 	_environment()
 	city = City.new()
@@ -667,6 +685,8 @@ func _input(ev: InputEvent) -> void:
 		started = true
 		hud.set_start_prompt(false, touch_mode)
 		synth.chime()
+		if qa_report:
+			print("SKYPLAY frames=", Engine.get_frames_drawn(), " touch_mode=", touch_mode)
 		get_viewport().set_input_as_handled()
 
 func _unhandled_input(ev: InputEvent) -> void:
@@ -729,6 +749,10 @@ func _look(d: Vector2) -> void:
 	manual_t = 1.6
 
 func _process(dt: float) -> void:
+	if qa_report and not qa_boot_printed:
+		qa_boot_printed = true
+		print("SKYBOOT touch_mode=", touch_mode, " maxTouchPoints=", web_max_touch,
+			" dpr=", _device_pixel_ratio(), " frames=", Engine.get_frames_drawn())
 	if replay_active:
 		if replay_done: return
 		var sample: Dictionary = replay_samples[replay_tick]
