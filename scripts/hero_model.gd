@@ -13,7 +13,7 @@ var kn := [null, null]   # knee pivots
 var phase := 0.0
 var tgt := {}
 
-var m_dark := U.mat(Color(0.17, 0.18, 0.21), 0.62, 0.15)   # C24: cloth-like suit, matte
+var m_dark := U.mat(Color(0.08, 0.09, 0.11), 0.62, 0.15)   # C24: cloth-like suit, matte
 var m_teal := U.mat(Color(0.04, 0.5, 0.52), 0.28, 0.72)   # C24: metallic panels catch the sun vs the suit
 # C38 canary 3: graphite lifted out of the asphalt value band (0.08-0.11 -> 0.17-0.21).
 # The amber rim half of the plan needs a custom spatial shader (StandardMaterial3D rim is white or
