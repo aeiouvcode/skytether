@@ -566,6 +566,7 @@ func _resized() -> void:
 	# the logical canvas at 0.664 CSS px per logical px, a desktop window at ~1.16. One mechanism:
 	# the whole HUD scales by the factor that brings the primary readout to its CSS target.
 	var css_per_logical: float = (real.x / _device_pixel_ratio()) / logical.x
+	hud.css_per_logical = css_per_logical
 	hud.set_ui_scale(maxf(1.0, 13.0 / (14.0 * css_per_logical)))
 	hud.layout(logical)
 	hud.set_touch_mode(touch_mode, logical)

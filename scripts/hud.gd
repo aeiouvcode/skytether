@@ -29,6 +29,7 @@ var mute_btn: Button
 var waiting := false
 var amber := Color(1.0, 0.64, 0.18)
 var ui_scale := 1.0
+var css_per_logical := 1.0
 var text_nodes: Array = []
 
 func _style(bg: Color, border_left := 0, radius := 4) -> StyleBoxFlat:
@@ -51,7 +52,7 @@ func _label(txt: String, size: int, col := Color.WHITE, outline := 0) -> Label:
 	l.text = txt
 	l.set_meta("base_font", size)
 	text_nodes.append(l)
-	l.add_theme_font_size_override("font_size", int(round(size * ui_scale)))
+	l.add_theme_font_size_override("font_size", int(ceil(size * ui_scale)))
 	l.add_theme_color_override("font_color", col)
 	if outline > 0:
 		l.add_theme_constant_override("outline_size", outline)
@@ -182,7 +183,7 @@ func build(world: World3D) -> void:
 	mute_btn.text = "SND"
 	mute_btn.set_meta("base_font", 13)
 	text_nodes.append(mute_btn)
-	mute_btn.add_theme_font_size_override("font_size", int(round(13 * ui_scale)))
+	mute_btn.add_theme_font_size_override("font_size", int(ceil(13 * ui_scale)))
 	mute_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	mute_btn.offset_left = -78
 	mute_btn.offset_right = -16
@@ -197,7 +198,7 @@ func set_ui_scale(m: float) -> void:
 	ui_scale = clampf(m, 1.0, 3.0)
 	for l in text_nodes:
 		if is_instance_valid(l):
-			l.add_theme_font_size_override("font_size", int(round(float(l.get_meta("base_font")) * ui_scale)))
+			l.add_theme_font_size_override("font_size", int(ceil(float(l.get_meta("base_font")) * ui_scale)))
 
 func layout(size: Vector2) -> void:
 	var w: float = clamp(size.x * 0.24, 150.0, 260.0) * ui_scale
@@ -233,15 +234,19 @@ func layout(size: Vector2) -> void:
 	# hint keeps clear of the minimap instead of running underneath it
 	var map_w: float = clamp(size.x * 0.24, 150.0, 260.0) * ui_scale
 	hint.offset_right = size.x - map_w - 40.0
-	# C38: at phone type size the long hint wraps past the bottom edge; a short line fits on one row
+	# C38: at phone type size the long hint wraps past the bottom edge; a short line fits on one row.
+	# The bottom gap is a CSS-px floor (24 px, the Android gesture/inset band), not a logical-px
+	# guess, so it holds at every device scale. Safe-area insets are not readable from the engine
+	# (no CSS env() access), so this is a fixed floor rather than the true inset.
 	if size.x < 900.0:
 		hint.text = "WASD move · Space jump · hold E to swing"
-		hint.autowrap_mode = TextServer.AUTOWRAP_OFF
-		hint.offset_top = -50.0 * ui_scale
 	else:
 		hint.text = "WASD move · Shift sprint · Space jump · hold Mouse/E to swing · push into walls to climb"
-		hint.autowrap_mode = TextServer.AUTOWRAP_OFF
-		hint.offset_top = -30.0 * ui_scale
+	hint.autowrap_mode = TextServer.AUTOWRAP_OFF
+	var bottom_gap: float = 24.0 / maxf(css_per_logical, 0.4)
+	var hint_h: float = hint.get_combined_minimum_size().y
+	hint.offset_bottom = -bottom_gap
+	hint.offset_top = -bottom_gap - hint_h
 	mute_btn.offset_left = -78.0 * ui_scale
 	mute_btn.offset_right = -16.0 * ui_scale
 	mute_btn.offset_top = 66.0 * ui_scale
