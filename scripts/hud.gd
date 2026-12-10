@@ -28,6 +28,8 @@ var prompt_card: PanelContainer
 var mute_btn: Button
 var waiting := false
 var amber := Color(1.0, 0.64, 0.18)
+var ui_scale := 1.0
+var text_nodes: Array = []
 
 func _style(bg: Color, border_left := 0, radius := 4) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
@@ -47,7 +49,9 @@ func _style(bg: Color, border_left := 0, radius := 4) -> StyleBoxFlat:
 func _label(txt: String, size: int, col := Color.WHITE, outline := 0) -> Label:
 	var l := Label.new()
 	l.text = txt
-	l.add_theme_font_size_override("font_size", size)
+	l.set_meta("base_font", size)
+	text_nodes.append(l)
+	l.add_theme_font_size_override("font_size", int(round(size * ui_scale)))
 	l.add_theme_color_override("font_color", col)
 	if outline > 0:
 		l.add_theme_constant_override("outline_size", outline)
@@ -176,7 +180,9 @@ func build(world: World3D) -> void:
 	root.add_child(prompt_card)
 	mute_btn = Button.new()
 	mute_btn.text = "SND"
-	mute_btn.add_theme_font_size_override("font_size", 13)
+	mute_btn.set_meta("base_font", 13)
+	text_nodes.append(mute_btn)
+	mute_btn.add_theme_font_size_override("font_size", int(round(13 * ui_scale)))
 	mute_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	mute_btn.offset_left = -78
 	mute_btn.offset_right = -16
@@ -185,8 +191,16 @@ func build(world: World3D) -> void:
 	mute_btn.visible = false
 	root.add_child(mute_btn)
 
+func set_ui_scale(m: float) -> void:
+	# C38: one mechanism - HUD typography and HUD furniture scale by the same factor, derived
+	# from the phone's CSS px per logical px. Never below 1.0, so desktop keeps today's sizes.
+	ui_scale = clampf(m, 1.0, 3.0)
+	for l in text_nodes:
+		if is_instance_valid(l):
+			l.add_theme_font_size_override("font_size", int(round(float(l.get_meta("base_font")) * ui_scale)))
+
 func layout(size: Vector2) -> void:
-	var w: float = clamp(size.x * 0.24, 150.0, 260.0)
+	var w: float = clamp(size.x * 0.24, 150.0, 260.0) * ui_scale
 	var h := w * 0.75
 	map_panel.offset_left = -w - 16
 	map_panel.offset_top = -h - 16
@@ -197,14 +211,48 @@ func layout(size: Vector2) -> void:
 	arrow.position = Vector2(w * 0.5, h * 0.5)
 	compass.position = Vector2(size.x - w - 16, size.y - h - 40)
 	compass.size = Vector2(w, 20)
-	obj_card.custom_minimum_size.x = min(300.0, size.x * 0.5)
+	obj_card.custom_minimum_size.x = min(300.0, size.x * 0.5) * ui_scale
+	hint.offset_top = -30.0 * ui_scale
+	# C38: with the larger type the top-right readout no longer fits beside the objective card
+	# on a portrait canvas, so it drops under the card there and stays top-right when there is room.
+	if size.x < 900.0:
+		# C38: narrow canvas - the card gives up width so the readout can stay top-right
+		# and clear of the centred district toast, instead of stacking under it.
+		obj_card.custom_minimum_size.x = size.x * 0.42
+		status.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		status.offset_left = -(size.x - size.x * 0.42 - 24.0)
+		status.offset_right = -16.0
+		status.offset_top = 14.0
+		status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	else:
+		status.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		status.offset_left = -360.0 * ui_scale
+		status.offset_right = -16.0
+		status.offset_top = 14.0
+		status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	# hint keeps clear of the minimap instead of running underneath it
+	var map_w: float = clamp(size.x * 0.24, 150.0, 260.0) * ui_scale
+	hint.offset_right = size.x - map_w - 40.0
+	# C38: at phone type size the long hint wraps past the bottom edge; a short line fits on one row
+	if size.x < 900.0:
+		hint.text = "WASD move · Space jump · hold E to swing"
+		hint.autowrap_mode = TextServer.AUTOWRAP_OFF
+		hint.offset_top = -50.0 * ui_scale
+	else:
+		hint.text = "WASD move · Shift sprint · Space jump · hold Mouse/E to swing · push into walls to climb"
+		hint.autowrap_mode = TextServer.AUTOWRAP_OFF
+		hint.offset_top = -30.0 * ui_scale
+	mute_btn.offset_left = -78.0 * ui_scale
+	mute_btn.offset_right = -16.0 * ui_scale
+	mute_btn.offset_top = 66.0 * ui_scale
+	mute_btn.offset_bottom = 96.0 * ui_scale
 
 func set_touch_mode(on: bool, size: Vector2) -> void:
 	hint.visible = not on
 	mute_btn.visible = on
 	if on:
 		# map moves to the top-right on touch screens so the thumbs stay free
-		var w: float = clamp(size.x * 0.3, 130.0, 200.0)
+		var w: float = clamp(size.x * 0.3, 130.0, 200.0) * ui_scale
 		var h := w * 0.75
 		map_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		map_panel.offset_left = -w - 12

@@ -34,6 +34,7 @@ var qa_hud_done := false
 var shot_frames: Array = [60, 180, 300, 420]
 var qa_hide_hero_at := -1
 var qa_hide_peds_at := -1
+var qa_dpr := 0.0
 var evt_shot := ""
 var evt_delay := 0
 var cam_track := 0.0
@@ -91,6 +92,8 @@ func _ready() -> void:
 	for a in args:
 		if a.begins_with("--qa-freeze-at="):
 			qa_freeze_at = int(a.get_slice("=", 1))
+		elif a.begins_with("--qa-dpr="):
+			qa_dpr = float(a.get_slice("=", 1))
 		elif a.begins_with("--qa-hide-hero-at="):
 			qa_hide_hero_at = int(a.get_slice("=", 1))
 		elif a.begins_with("--qa-hide-peds-at="):
@@ -282,6 +285,7 @@ func _ready() -> void:
 		get_viewport().scaling_3d_scale = 0.75
 	get_viewport().scaling_3d_scale = 0.85   # raster is the bottleneck on weak GPUs; slight softness, real speed
 	get_viewport().size_changed.connect(_resized)
+	_resized()   # C38: apply the HUD type scale at startup, not only on a later resize
 	started = demo or replay_active
 	hud.set_start_prompt(not started, touch_mode)
 	if replay_active: hud.visible = false
@@ -540,12 +544,29 @@ func _basis_sane(b: Basis) -> bool:
 		return false
 	return abs(b.x.dot(b.y)) <= 0.01 and abs(b.y.dot(b.z)) <= 0.01 and abs(b.x.dot(b.z)) <= 0.01
 
+func _device_pixel_ratio() -> float:
+	# QA override first; then the real browser DPR (property read, no eval - CSP safe); native = 1
+	if qa_dpr > 0.0:
+		return qa_dpr
+	if OS.has_feature("web"):
+		var w = JavaScriptBridge.get_interface("window")
+		if w != null:
+			var d: float = float(w.devicePixelRatio)
+			if d >= 1.0:
+				return d
+	return 1.0
+
 func _resized() -> void:
 	var win := get_window()
 	var real := Vector2(win.size)
 	var s: float = clamp(min(real.x, real.y) / 620.0, 0.6, 3.0)
 	win.content_scale_size = Vector2i(real / s)
 	var logical := real / s
+	# C38: HUD type scale. css_per_logical is what the player actually sees: the phone renders
+	# the logical canvas at 0.664 CSS px per logical px, a desktop window at ~1.16. One mechanism:
+	# the whole HUD scales by the factor that brings the primary readout to its CSS target.
+	var css_per_logical: float = (real.x / _device_pixel_ratio()) / logical.x
+	hud.set_ui_scale(maxf(1.0, 13.0 / (14.0 * css_per_logical)))
 	hud.layout(logical)
 	hud.set_touch_mode(touch_mode, logical)
 	if pad:
@@ -838,6 +859,7 @@ func _print_hud_rects() -> void:
 	print("HUDRECTS " + JSON.stringify({"window_device": [real.x, real.y],
 		"content_scale_size": [logical.x, logical.y], "device_per_logical": s,
 		"scale_3d": get_viewport().scaling_3d_scale, "touch_mode": touch_mode,
+		"ui_scale": hud.ui_scale, "css_per_logical": (real.x / _device_pixel_ratio()) / logical.x, "dpr": _device_pixel_ratio(),
 		"hero_aabb_device": _hero_screen_aabb(), "elements": els}))
 
 ## soft body-checks against cars, and pedestrians diving out of the way
