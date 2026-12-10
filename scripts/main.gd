@@ -22,6 +22,18 @@ var demo_hold := 0.0
 var demo_frames := 0
 var shot_every := 0
 var demo_max := 480
+# C38 QA-only measurement flags (no visual change to normal runs)
+var qa_hide_hero := false
+var qa_hide_peds := false
+var qa_hudrects := false
+var qa_freeze_world := false
+var qa_world_frozen := false
+var qa_frames := 0
+var qa_freeze_at := 30
+var qa_hud_done := false
+var shot_frames: Array = [60, 180, 300, 420]
+var qa_hide_hero_at := -1
+var qa_hide_peds_at := -1
 var evt_shot := ""
 var evt_delay := 0
 var cam_track := 0.0
@@ -72,6 +84,21 @@ func _ready() -> void:
 	demo_foot = "--foot" in args
 	demo_duo = "--duo" in args
 	demo_door = "--door" in args
+	qa_hide_hero = "--qa-hide-hero" in args
+	qa_hide_peds = "--qa-hide-peds" in args
+	qa_hudrects = "--qa-hudrects" in args
+	qa_freeze_world = "--qa-freeze-world" in args
+	for a in args:
+		if a.begins_with("--qa-freeze-at="):
+			qa_freeze_at = int(a.get_slice("=", 1))
+		elif a.begins_with("--qa-hide-hero-at="):
+			qa_hide_hero_at = int(a.get_slice("=", 1))
+		elif a.begins_with("--qa-hide-peds-at="):
+			qa_hide_peds_at = int(a.get_slice("=", 1))
+		elif a.begins_with("--shot-frames="):
+			shot_frames = []
+			for v in a.get_slice("=", 1).split(","):
+				shot_frames.append(int(v))
 	if "--orientlog" in args:
 		hero_orient_log = true
 	if "--peds" in args:
@@ -171,10 +198,14 @@ func _ready() -> void:
 	traffic.build(city, 110 if touch_mode else 150, 150 if touch_mode else 220)
 	if (demo_street or demo_foot) and "--peds" in args:
 		traffic.qa_peds_near(city.line(4), city.line(5) + 12.0)
+	if qa_hide_peds:
+		traffic.ped_mm.visible = false
 	hero = Hero.new()
 	hero.sag_log = "--saglog" in args
 	hero.orient_log = hero_orient_log
 	add_child(hero)
+	if qa_hide_hero:
+		hero.visible = false
 	if hero_orient_log or replay_path != "":
 		# C23c/C25: guard pixel evidence and replay samples are captured on frame_post_draw -
 		# actual rendered frames with their physics-tick identity, not stale mid-physics readback
@@ -693,7 +724,7 @@ func _process(dt: float) -> void:
 			if demo_frames % shot_every == 0 and demo_frames > 30:
 				get_viewport().get_texture().get_image().save_png("/tmp/qa/seq_f%d.png" % demo_frames)
 				print("SEQSHOT draw=", demo_frames, " tick=", hero._phys_tick)
-		elif demo_frames in [60, 180, 300, 420]:
+		elif demo_frames in shot_frames:
 			get_viewport().get_texture().get_image().save_png("/tmp/qa/c4_f%d.png" % demo_frames)
 		if evt_shot != "" and demo_frames > 30:
 			evt_delay -= 1
@@ -706,6 +737,9 @@ func _process(dt: float) -> void:
 			var sum := 0.0
 			for x in bench_dts:
 				sum += x
+			if n == 0:
+				get_tree().quit()
+				return
 			print("BENCH " + JSON.stringify({"frames": n, "avg_fps": snappedf(n / sum, 0.1),
 				"p50_ms": snappedf(bench_dts[n / 2] * 1000.0, 0.1),
 				"p95_ms": snappedf(bench_dts[int(n * 0.95)] * 1000.0, 0.1),
@@ -714,6 +748,21 @@ func _process(dt: float) -> void:
 				"objects": int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),
 				"primitives": int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))}))
 			get_tree().quit()
+	qa_frames += 1
+	if qa_freeze_world and not qa_world_frozen and qa_frames >= qa_freeze_at:
+		qa_world_frozen = true
+		traffic.set_process(false)
+		hero.set_physics_process(false)
+		hero.set_process(false)
+	if qa_hudrects and not qa_hud_done and qa_frames >= (qa_freeze_at if qa_freeze_world else 45):
+		qa_hud_done = true
+		_print_hud_rects()
+	if qa_hide_hero_at > 0 and qa_frames == qa_hide_hero_at:
+		hero.visible = false
+	if qa_hide_peds_at > 0 and qa_frames == qa_hide_peds_at:
+		traffic.ped_mm.visible = false
+	if qa_world_frozen:
+		return
 	_read_input(dt)
 	if not replay_active:
 		_update_camera(dt)
@@ -732,6 +781,64 @@ func _process(dt: float) -> void:
 	if st_text != last_status:
 		last_status = st_text
 		hud.status.text = st_text
+
+func _hero_screen_aabb() -> Array:
+	# QA-only: projected AABB of the hero model in device px, an independent check on the mask bbox
+	var lo := Vector3(INF, INF, INF)
+	var hi := Vector3(-INF, -INF, -INF)
+	var stack: Array = [hero.model]
+	var found := false
+	while stack.size() > 0:
+		var n: Node = stack.pop_back()
+		for c in n.get_children():
+			stack.append(c)
+		if n is MeshInstance3D and n.is_visible_in_tree():
+			var mi := n as MeshInstance3D
+			var bb: AABB = mi.global_transform * mi.get_aabb()
+			lo = lo.min(bb.position)
+			hi = hi.max(bb.position + bb.size)
+			found = true
+	if not found:
+		return [0.0, 0.0, 0.0, 0.0]
+	var x0 := INF; var y0 := INF; var x1 := -INF; var y1 := -INF
+	for i in 8:
+		var c := Vector3(hi.x if i & 1 else lo.x, hi.y if i & 2 else lo.y, hi.z if i & 4 else lo.z)
+		var sp := cam.unproject_position(c)
+		x0 = min(x0, sp.x); y0 = min(y0, sp.y); x1 = max(x1, sp.x); y1 = max(y1, sp.y)
+	return [x0, y0, x1 - x0, y1 - y0]
+
+func _print_hud_rects() -> void:
+	# QA-only (C38): element geometry at the actual rendered scale, for the readability metrics
+	var win := get_window()
+	var real := Vector2(win.size)
+	var logical := Vector2(win.content_scale_size)
+	var s: float = real.x / logical.x
+	var els := {}
+	var labels := {"obj_title": hud.obj_title, "obj_sub": hud.obj_sub, "status": hud.status,
+		"banner_top": hud.banner_top, "compass": hud.compass, "hint": hud.hint, "mute_btn": hud.mute_btn}
+	for k in labels:
+		var l: Control = labels[k]
+		var r: Rect2 = l.get_global_rect()
+		var txt: String = l.text if l is Label else (l as Button).text
+		els[k] = {"logical": [r.position.x, r.position.y, r.size.x, r.size.y],
+			"device": [r.position.x * s, r.position.y * s, r.size.x * s, r.size.y * s],
+			"font": l.get_theme_font_size("font_size"), "text": txt, "visible": l.visible}
+	for k2 in ["map_panel", "map_rect"]:
+		var c: Control = hud.map_panel if k2 == "map_panel" else hud.map_rect
+		var r2: Rect2 = c.get_global_rect()
+		els[k2] = {"logical": [r2.position.x, r2.position.y, r2.size.x, r2.size.y],
+			"device": [r2.position.x * s, r2.position.y * s, r2.size.x * s, r2.size.y * s], "visible": c.visible}
+	var poly: PackedVector2Array = hud.arrow.polygon
+	var px0 := INF; var py0 := INF; var px1 := -INF; var py1 := -INF
+	for v in poly:
+		var q: Vector2 = hud.arrow.position + v
+		px0 = min(px0, q.x); py0 = min(py0, q.y); px1 = max(px1, q.x); py1 = max(py1, q.y)
+	els["arrow"] = {"logical": [px0, py0, px1 - px0, py1 - py0],
+		"device": [px0 * s, py0 * s, (px1 - px0) * s, (py1 - py0) * s], "visible": hud.arrow.visible}
+	print("HUDRECTS " + JSON.stringify({"window_device": [real.x, real.y],
+		"content_scale_size": [logical.x, logical.y], "device_per_logical": s,
+		"scale_3d": get_viewport().scaling_3d_scale, "touch_mode": touch_mode,
+		"hero_aabb_device": _hero_screen_aabb(), "elements": els}))
 
 ## soft body-checks against cars, and pedestrians diving out of the way
 func _traffic_reactions(dt: float) -> void:

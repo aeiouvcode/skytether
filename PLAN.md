@@ -381,3 +381,42 @@ Critic verified source-path equivalence and WAV peak/RMS. No listening, live-aud
 1. Tree regression support is census + RNG state ONLY. The supplied headless treeaudit log carries dummy identity transforms (known headless readback limitation), so transform hashes in that log are not evidence of exact-city equivalence. Claim: census counts and RNG state unchanged vs C30-C32; nothing about transforms or city equivalence.
 2. High-band gate is aggregation-dependent; the disclosed definition ("mean STFT power 5-11.025kHz at least 20 dB below the 100-1000Hz band") did not specify the aggregation, so an unconditional PASS is not established. All three aggregations reproduced and recorded on the final WAV: spectral-density form (dB of mean-per-bin power) 27.5 dB (passes >= 20); total band-energy form (dB of bin-summed power) 19.3 dB (FAILS >= 20); mean of per-frame band dB 16.2 dB (fails). No retune performed to hide the failure (explicit critic instruction); the sound stands as tuned and the gate is recorded as aggregation-dependent/unresolved. A signal ratio is not listener-harshness proof regardless; live harshness stays unverified.
 3. Whoosh presence (+7.0 dB) is window-dependent: it holds for the pre-declared 0.2-0.6 s post-trigger window on the final tuning; other windows give other values (e.g. 0-0.25 s gave +8.1 dB on an earlier tuning). Cite the exact window whenever the number is quoted.
+
+## C38 plan: hero + minimap readability at Pixel 6 portrait (canary loop resumed, Main 2026-12-10)
+Problem: every canary since C35 has been robustness or geometry. The two gates the owner would actually see on his phone - hero readability and minimap/HUD legibility - have never been measured at the size a phone renders them. C35's hero ROI guard failed for calibration reasons and its minimap control was dropped as invalid; neither produced a readability number. This canary measures first and ships at most one mechanism.
+
+Target surface (declared): Pixel 6 = 1080x2400 device px, 412x915 CSS px, DPR 2.625. Godot web canvas backing = 1080x2400, so a --resolution 1080x2400 capture is the phone's rendered output (swiftshader instead of the phone GPU). CSS px = device px / 2.625. The project already sets win.content_scale_size at runtime: s = clamp(min(w,h)/620, 0.6, 3.0), so at 1080x2400 the logical canvas is 620x1378 and s = 1.742 device px per logical px.
+
+Metric definitions (fixed BEFORE measuring; all reported as raw numbers plus the declared floor):
+  M1 hero screen size: hero silhouette bbox height/width in CSS px, and % of viewport height. Floor: height >= 100 CSS px AND width >= 45 CSS px.
+  M2 hero-vs-background contrast: for every silhouette boundary pixel, CIEDE2000 between it and the local hero colour (mean of hero pixels in a 5x5 window). Report median, p10, and % of boundary samples with dE00 >= 15. Floor: p10 >= 15.
+  M3 hero identity accents: share of silhouette pixels whose HSV falls in hero teal (H 150-200, S>=0.25, V 0.15-0.9) or hero amber (H 15-45, S>=0.5, V>=0.45), plus the largest connected accent blob's CSS-px span. Floor: accent share >= 1.0% AND largest blob >= 3 CSS px.
+  M4 HUD text: engine-reported font size x device_per_logical / DPR = CSS px, plus measured stroke width from pixels. Floors: primary readout (status) >= 12 CSS px, secondary (obj_sub, compass, hint, toasts) >= 10 CSS px, stroke >= 1.0 CSS px, text-vs-panel contrast >= 4.5:1.
+  M5 minimap: panel CSS w/h, hero arrow CSS size, crime-beacon marker CSS size (beacon world size x map scale x device_per_logical / DPR), marker-vs-map contrast. Floors: panel width >= 96 CSS px, arrow >= 8 CSS px, beacon marker >= 6 CSS px, contrast >= 3:1.
+
+Negative controls (a metric that cannot fail is not evidence):
+  N1 synthetic self-tests of the analyser: flat field (must report dE00 ~0, M2 FAIL), black-vs-white split (must PASS), grey patch (M3 must FAIL), teal patch (M3 must PASS), 4 CSS-px text (M4 stroke must FAIL), 16 CSS-px text (must PASS).
+  N2 real-scene control: the same M2/M3 pipeline run on a PEDESTRIAN silhouette in the same frame family. Peds carry no teal/amber by palette (verify in traffic.gd), so M3 must fail for a ped. If a ped scores like the hero, M3 does not discriminate and the claim is withdrawn.
+  N3 scale sensitivity: the same scene at 1280x720 (landscape design target) reported alongside portrait, so the numbers are shown to move with rendered scale.
+
+Harness (QA-only, no visual change; committed before any measurement run so evidence is hash-identical):
+  - control-skytether.mjs screenshot: --res WxH and --frames a,b; --flags "..." passthrough.
+  - main.gd QA flags: --qa-freeze-world (stop traffic/hero/camera after 30 process frames so two runs at the same frame are pixel-comparable), --qa-hide-hero, --qa-hide-peds, --qa-hudrects (print HUDRECTS JSON: element rects in logical+device px, font sizes, device_per_logical, hero projected AABB).
+
+Ordering (declared): measure both gates first, then one mechanism per canary. The gate whose measured number is furthest below its floor, and whose fix is a single mechanism with no gameplay/RNG effect, goes first. Prediction to be tested, not assumed: the HUD/minimap gate fails on secondary text size at portrait, and the hero fails on screen size rather than on colour contrast.
+
+Claims bounded: 1080x2400 swiftshader render of the native build; no real-device GPU claim, no web-export claim, no motion claim. Thresholds are declared floors from mobile legibility practice, not a published standard; raw numbers are reported so the floors can be argued with.
+
+## C38 baseline (measured 2026-12-10, Pixel 6 portrait 1080x2400, frozen world, swiftshader)
+Harness: control-skytether.mjs screenshot --res/--frames/--flags; engine QA flags --qa-freeze-world/--qa-freeze-at/--qa-hide-hero-at/--qa-hide-peds-at/--qa-hudrects. Frame pairs inside ONE run (freeze, then hide the object 4 frames later) because the world RNG is randomized per process - cross-run diffs are invalid. Portrait content scale 620x1377 logical, 1.742 device px per logical px, 0.664 CSS px per logical px.
+Results against the pre-declared floors:
+  M1 hero size FAIL: silhouette 77x80 CSS px (largest diff component 10,351 px), projected AABB 82x95 CSS px, 8.7% of screen height. Floor 100 CSS px height.
+  M2 hero boundary contrast FAIL: dE00 median 9.4, p10 2.0, 34.1% of boundary samples >= 15. Floor p10 >= 15.
+  M3 hero identity accents PASS: 19.05% of silhouette in hero teal/amber, largest blob 633 px spanning 17.9 CSS px.
+  M4 HUD text FAIL: status 9.29 CSS px (floor 12); obj_title 11.28; obj_sub/compass/hint/SND 8.63 (floor 10); banner_top 10.62.
+  M5 minimap size PASS: panel 99.5x74.7 CSS px (floor 96), map rect 96.9x72, hero arrow 10.6x12.6 CSS px (floor 8). Marker-to-map contrast not yet measured - M5 is only half-proven.
+Negative controls:
+  N1 analyser self-tests behave: flat 0.00 dE00, black-on-white 96.68, grey-100-on-grey-90 3.65 (fails), grey patch 0.0% accents (M3 FAIL), teal patch 100% (M3 PASS).
+  N2 pedestrian control: a real ped silhouette scores M3 0.00-0.25% (fails, as required) but M2 median 18.0 / p10 6.6 / 56.5% >= 15 - i.e. a pedestrian's edge contrast is HIGHER than the hero's. M3 discriminates hero from non-hero; M2 does not favour the hero at all.
+  N3 scale sensitivity: at 1280x720 landscape the content scale is 1102x620 and status text is 6.19 CSS px, so the HUD is not a portrait-only problem. The landscape hero component measured 23x23 CSS px but the largest diff component there may not be the hero - flagged unresolved, not claimed.
+Canary order (declared from these numbers): (1) HUD type legibility at portrait - one mechanism, the primary readout misses its floor by 23%, no gameplay/RNG effect; (2) hero silhouette contrast - one mechanism on materials/lighting, separate canary. The minimap is NOT a canary: it passes its declared size floors, and only its marker contrast is still unmeasured.

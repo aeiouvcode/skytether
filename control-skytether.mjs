@@ -72,23 +72,36 @@ function snapshot(args) {
 
 function screenshot(args) {
   const extra = argVal(args, '--extra', null);
+  // C38: portrait/phone renders need an explicit resolution and frame list
+  const res = argVal(args, '--res', null);
+  const resOk = res === null || /^\d{3,4}x\d{3,4}$/.test(res);
+  if (!resOk) fail('BAD_RES', `--res must look like 1080x2400, got ${res}`);
+  const frameArg = argVal(args, '--frames', null);
+  const framesReq = frameArg ? frameArg.split(',').map(x => parseInt(x.trim(), 10)) : null;
+  if (framesReq && framesReq.some(n => !Number.isFinite(n) || n < 2 || n > 5000)) fail('BAD_FRAMES', `bad --frames ${frameArg}`);
+  const flags = argVal(args, '--flags', null);
   const seq = parseInt(argVal(args, '--seq', '0'), 10);
   const maxf = parseInt(argVal(args, '--max', '480'), 10);
   const demoArgs = ['--demo'];
   if (extra) demoArgs.push(extra);
+  if (flags) for (const f of flags.split(/\s+/).filter(Boolean)) demoArgs.push(f);
   if (seq > 0) demoArgs.push(`--shot-every=${seq}`, `--demo-max=${maxf}`);
+  if (!seq && hasFlag(args, '--max')) demoArgs.push(`--demo-max=${maxf}`);
+  if (!seq && framesReq) demoArgs.push(`--shot-frames=${framesReq.join(',')}`);
   if (hasFlag(args, '--dry-run')) {
     const staticTree = ['--treestreet','--treepark'].includes(extra);
     const asserts = ['4 frame files', 'each >30000 bytes'];
     if (staticTree) asserts.push('distinct sha256 NOT required (static fixed camera; duplicate frames expected)');
     else asserts.push('distinct sha256');
-    return { ok: true, dry_run: true, would_run: `xvfb-run ${GODOT} --rendering-driver opengl3 --resolution 960x540 -- ${demoArgs.join(' ')}`, static_tree_diagnostic: staticTree, asserts };
+    return { ok: true, dry_run: true, would_run: `xvfb-run ${GODOT} --rendering-driver opengl3 --resolution ${res || '960x540'} -- ${demoArgs.join(' ')}`, static_tree_diagnostic: staticTree, asserts };
   }
   if (!existsSync(GODOT)) fail('NO_GODOT', `engine missing at ${GODOT}`);
   mkdirSync(QA, { recursive: true });
   for (const f of readdirSync(QA).filter(f => /^(c4|seq)_f\d+\.png$/.test(f) || /^evt_\w+\.png$/.test(f))) run('rm', [join(QA, f)]);
-  const r = run('xvfb-run', ['-a', '-s', seq > 0 ? '-screen 0 640x360x24' : '-screen 0 960x540x24', GODOT,
-    '--rendering-driver', 'opengl3', '--resolution', seq > 0 ? '640x360' : '960x540', '--path', PROJ, '--', ...demoArgs],
+  const [rw, rh] = (res || '960x540').split('x').map(Number);
+  const screen = `-screen 0 ${Math.max(rw, 960)}x${Math.max(rh, 540)}x24`;
+  const r = run('xvfb-run', ['-a', '-s', screen, GODOT,
+    '--rendering-driver', 'opengl3', '--resolution', res || '960x540', '--path', PROJ, '--', ...demoArgs],
     { timeout: seq > 0 ? 420000 : 115000 });
   const errs = (r.stderr + r.stdout).split('\n').filter(l => /SCRIPT ERROR|Parse Error|must be normalized/.test(l));
   if (errs.length > 0) fail('SCRIPT_ERRORS', errs.slice(0, 3).join(' | '));
@@ -116,7 +129,7 @@ function screenshot(args) {
     }
     return { ok: true, mode: 'seq', static_tree_diagnostic: ['--treestreet','--treepark'].includes(extra), distinct_frames:digests.size, frames: got, events };
   }
-  const frames = [60, 180, 300, 420];
+  const frames = framesReq || [60, 180, 300, 420];
   const got = [];
   for (const f of frames) {
     const p = join(QA, `c4_f${f}.png`);
@@ -127,8 +140,17 @@ function screenshot(args) {
   }
   const digests = new Set(got.map(g => g.sha256));
   const staticTree = ['--treestreet','--treepark'].includes(extra);
-  if (digests.size !== got.length && !staticTree) fail('FRAME_DUPLICATE', 'identical digests across frames - capture is not live');
-  return { ok: true, static_tree_diagnostic: staticTree, distinct_frames: digests.size, frames: got };
+  // C38: a --qa-freeze-world run is frozen by design, so identical digests are expected, not a failure
+  const frozen = !!(flags && flags.includes('--qa-freeze-world'));
+  if (digests.size !== got.length && !staticTree && !frozen) fail('FRAME_DUPLICATE', 'identical digests across frames - capture is not live');
+  const resOut = res || '960x540';
+  const out = { ok: true, resolution: resOut, static_tree_diagnostic: staticTree, frozen_world: frozen, distinct_frames: digests.size, frames: got };
+  const hud = (r.stdout + r.stderr).split('\n').find(l => l.startsWith('HUDRECTS '));
+  if (flags && flags.includes('--qa-hudrects')) {
+    if (!hud) fail('NO_HUDRECTS', 'requested --qa-hudrects but the engine printed no HUDRECTS line');
+    out.hudrects = JSON.parse(hud.slice(9));
+  }
+  return out;
 }
 
 function waitSettle(args) {
