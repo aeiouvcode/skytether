@@ -15,8 +15,16 @@ var tgt := {}
 
 var m_dark := U.mat(Color(0.08, 0.09, 0.11), 0.62, 0.15)   # C24: cloth-like suit, matte
 var m_teal := U.mat(Color(0.04, 0.5, 0.52), 0.28, 0.72)   # C24: metallic panels catch the sun vs the suit
+# C38 canary 2: rim lighting lifts the silhouette edge, which is where the hero was losing to a pedestrian
+# (measured boundary dE00 p10 2.0 vs the ped's 6.6). Materials only - no camera, scale or geometry change.
 var m_amber := U.emissive(Color(1.0, 0.6, 0.12), 1.2)
 var m_visor := U.emissive(Color(1.0, 0.72, 0.3), 2.5)
+
+func _apply_rim() -> void:
+	for m in [m_dark, m_teal]:
+		m.rim_enabled = true
+		m.rim = 0.9
+		m.rim_tint = 0.6
 
 func _part(parent: Node3D, mesh: Mesh, m: Material, pos: Vector3, rot := Vector3.ZERO) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -34,6 +42,7 @@ func _pivot(parent: Node3D, pos: Vector3) -> Node3D:
 	return n
 
 func _ready() -> void:
+	_apply_rim()
 	hips = _pivot(self, Vector3(0, 0.98, 0))
 	_part(hips, U.caps(0.16, 0.4), m_dark, Vector3(0, 0.02, 0), Vector3(0, 0, PI / 2))
 	_part(hips, U.box(Vector3(0.36, 0.06, 0.24)), m_amber, Vector3(0, 0.12, 0))

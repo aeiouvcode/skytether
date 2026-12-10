@@ -278,6 +278,8 @@ func _ready() -> void:
 	hud = Hud.new()
 	add_child(hud)
 	hud.build(get_world_3d())
+	if "--qa-hide-hud" in args:
+		hud.visible = false
 	hud.mute_btn.pressed.connect(_on_mute)
 	if touch_mode:
 		pad = TouchPad.new()
