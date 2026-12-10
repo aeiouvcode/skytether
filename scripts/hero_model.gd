@@ -13,7 +13,7 @@ var kn := [null, null]   # knee pivots
 var phase := 0.0
 var tgt := {}
 
-var m_dark := U.mat(Color(0.08, 0.09, 0.11), 0.62, 0.15)   # C24: cloth-like suit, matte
+var m_dark := _suit_mat()   # C24: cloth-like suit, matte
 var m_teal := U.mat(Color(0.04, 0.5, 0.52), 0.28, 0.72)   # C24: metallic panels catch the sun vs the suit
 # C38 canary 3: graphite lifted out of the asphalt value band (0.08-0.11 -> 0.17-0.21).
 # The amber rim half of the plan needs a custom spatial shader (StandardMaterial3D rim is white or
@@ -23,8 +23,15 @@ var m_teal := U.mat(Color(0.04, 0.5, 0.52), 0.28, 0.72)   # C24: metallic panels
 var m_amber := U.emissive(Color(1.0, 0.6, 0.12), 1.2)
 var m_visor := U.emissive(Color(1.0, 0.72, 0.3), 2.5)
 
+func _suit_mat() -> ShaderMaterial:
+	# C38 canary 3b: amber edge term on the suit (custom spatial shader; StandardMaterial3D rim
+	# cannot be tinted amber). Same base albedo/roughness/metallic as the C24 material.
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://scripts/hero_suit.gdshader")
+	return m
+
 func _apply_rim() -> void:
-	for m in [m_dark, m_teal]:
+	for m in [m_teal]:   # C38 3b: the suit carries its rim in hero_suit.gdshader
 		m.rim_enabled = true
 		m.rim = 0.9
 		m.rim_tint = 0.6
