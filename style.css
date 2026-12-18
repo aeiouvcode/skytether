@@ -78,3 +78,7 @@ body.mobile #mute{top:auto;bottom:150px;right:auto;left:14px}
 body.titling .hud,body.titling .tbtn,body.titling #stick{visibility:hidden}
 body.mobile #title .go{padding:14px 30px;font-size:16px;letter-spacing:.25em;max-width:88vw}
 body.mobile #dname{white-space:nowrap;font-size:10px;letter-spacing:.12em}
+
+/* A keyboard user must be able to see where focus is; a touch user must see no change.
+   html.kb is set once by the first real key press in a11y-canvas.js. */
+html.kb canvas:focus{outline:3px solid #e9f0f5;outline-offset:-3px}
