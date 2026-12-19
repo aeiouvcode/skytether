@@ -87,3 +87,5 @@ body.mobile #dname{white-space:nowrap;font-size:13px;letter-spacing:.12em}
 /* A keyboard user must be able to see where focus is; a touch user must see no change.
    html.kb is set once by the first real key press in a11y-canvas.js. */
 html.kb canvas:focus{outline:3px solid #e9f0f5;outline-offset:-3px}
+
+:focus-visible{outline:2px solid #f4f6fb;outline-offset:2px;box-shadow:0 0 0 1px #0a0c10}
